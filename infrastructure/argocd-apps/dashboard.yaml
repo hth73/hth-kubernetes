@@ -1,4 +1,4 @@
-github/hth-kubernetes/infrastructure/argocd-apps/podinfo.yamlapiVersion: argoproj.io/v1alpha1
+apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
   name: dashboard
