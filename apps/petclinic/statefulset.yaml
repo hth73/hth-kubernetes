@@ -48,7 +48,7 @@ spec:
       containers:
         - name: petclinic
           # JVM-Image, lokal gebaut und per ctr auf die Worker importiert
-          image: hth73/spring-petclinic:3.5.6-jvm
+          image: hellemon/spring-petclinic:3.5.6-jvm
           # nie aus einer Registry ziehen, nur das importierte Image verwenden
           imagePullPolicy: Never
           ports:
