@@ -8,7 +8,7 @@ spec:
   source:
     repoURL: https://github.com/hth73/hth-kubernetes.git
     targetRevision: main
-    path: argocd-apps
+    path: infrastructure/argocd-apps
   destination:
     server: https://kubernetes.default.svc
     namespace: argocd
