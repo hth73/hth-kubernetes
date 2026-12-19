@@ -5,6 +5,9 @@
 </p>
 
 <img src="https://img.shields.io/badge/VirtualBox-2F61B4?style=flat&logo=virtualbox&labelColor=ffffff&logoColor=2F61B4" /> <img src="https://img.shields.io/badge/Fedora%20CoreOS-51A2DA?style=flat&logo=fedora&labelColor=ffffff&logoColor=5277C3" /> <img src="https://img.shields.io/badge/Kubernetes-326CE5?style=flat&logo=kubernetes&labelColor=ffffff&logoColor=326CE5" /> <img src="https://img.shields.io/badge/Cilium-F8C517?style=flat&logo=cilium&labelColor=ffffff&logoColor=F8C517" /> <img src="https://img.shields.io/badge/Traefik-24A1C1?style=flat&logo=traefikproxy&labelColor=ffffff&logoColor=24A1C1" /> <img src="https://img.shields.io/badge/Cert%20Manager-326CE5?style=flat&logo=kubernetes&labelColor=ffffff&logoColor=326CE5" /> <img src="https://img.shields.io/badge/Headlamp-326CE5?style=flat&logo=kubernetes&labelColor=ffffff&logoColor=326CE5" /> <img src="https://img.shields.io/badge/ArgoCD-EF7B4D?style=flat&logo=argo&labelColor=ffffff&logoColor=EF7B4D" /> <img src="https://img.shields.io/badge/Helm-0F1689?style=flat&logo=helm&labelColor=ffffff&logoColor=0F1689" /> <img src="https://img.shields.io/badge/TrueNAS-0095D5?style=flat&logo=truenas&labelColor=ffffff&logoColor=0095D5" /> <img src="https://img.shields.io/badge/SOPS-3e484d?style=flat&logo=gnuprivacyguard&labelColor=ffffff&logoColor=3e484d" />
+
+[Zurück zur Übersicht](README.md)
+
 ---
 
 ### Inhaltsverzeichnis
@@ -46,7 +49,7 @@ Für den Aufbau eines K3s-Kubernetes-Clusters werden zwei Repositories und eine 
 * [Kubernetes Homelab](https://github.com/hth73/hth-kubernetes)
 
 ### Optional: iSCSI-Storage installieren
- * [TrueNAS & iSCSI Storage für Kubernetes](https://github.com/hth73/hth-kubernetes/blob/main/infrastructure/iscsi-storage/README.md)
+ * [TrueNAS & iSCSI Storage für Kubernetes](infrastructure/iscsi-storage/README.md)
 
 ### Vorbereitung für das CoreOS Image
 

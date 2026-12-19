@@ -10,7 +10,7 @@
 
 ---
 
-[Back to home](../../README_k3s.md)
+[Back to home](../../README.md)
 
 ---
 
@@ -26,27 +26,47 @@ Argo CD übernimmt die kontinuierliche Überwachung und Synchronisierung von Kub
 
 ## Installation
 
-Argo CD wurde in der Standardinstallation installiert. Die zuvor getestete HA-Installation wurde durch die Standardinstallation ersetzt.
+Argo CD `v3.6.7` wird per Kustomize installiert (Standardinstallation, keine HA):
 
-Namespace erstellen:
+| Datei | Zweck |
+| ----- | ----- |
+| [kustomization.yaml](kustomization.yaml) | offizielles `install.yaml` (v3.6.7), Zertifikat, Ingress, root-app |
+| [argocd-patch.yaml](argocd-patch.yaml) | Patches für `argocd-cm` (`kustomize.buildOptions`) und `argocd-cmd-params-cm` (`server.insecure: "true"`) |
+| [server-certificate.yaml](server-certificate.yaml) | TLS-Zertifikat über cert-manager |
+| [ingress.yaml](ingress.yaml) | Zugriff über Traefik |
+| [root-app.yaml](root-app.yaml) | App of Apps, zeigt auf [infrastructure/argocd-apps](../argocd-apps/) |
+
+Installation über das Makefile im Repository-Root:
 
 ```bash
-kubectl create namespace argocd
+make deploy-argocd
 ```
 
-Argo CD installieren:
-
-```bash
-kubectl apply -n argocd --server-side --force-conflicts \
-  -f https://raw.githubusercontent.com/argoproj/argo-cd/v3.5.5/manifests/install.yaml
-```
+Das Target legt den Namespace `argocd` an, wendet `kubectl apply -k ./infrastructure/argocd` an
+und startet `argocd-server` nach dem Patch neu.
 
 Status prüfen:
 
 ```bash
 kubectl get pods -n argocd
 kubectl get services -n argocd
+kubectl get applications -n argocd
 ```
+
+## App of Apps
+
+Die Application `root` synchronisiert alle Application-Manifeste aus
+[infrastructure/argocd-apps](../argocd-apps/) (automatischer Sync mit `prune` und `selfHeal`):
+
+| Application | Sync-Wave | Ziel-Namespace |
+| ----------- | --------- | -------------- |
+| `metallb` (Helm-Chart `0.16.2`) | 0 | `metallb-system` |
+| `metallb-config` (Pool `lan-pool` `192.168.178.230-239`, L2) | 1 | `metallb-system` |
+| `dashboard` | 2 | `dashboard` |
+| `podinfo` | 2 | `podinfo` |
+| `petclinic` | 2 | `petclinic` |
+
+Neue Anwendung: Application-Datei unter `infrastructure/argocd-apps/` anlegen, committen, pushen.
 
 ## Zugriff über HTTPS
 
@@ -56,21 +76,8 @@ Argo CD ist über folgende interne Adresse erreichbar:
 
 Der Zugriff erfolgt über Traefik. Das TLS-Zertifikat wird von cert-manager über den vorhandenen `ClusterIssuer` `htdom-sub-ca` ausgestellt.
 
-Für die TLS-Terminierung am Ingress wurde Argo CD auf den internen HTTP-Modus eingestellt:
-
-```bash
-kubectl patch configmap argocd-cmd-params-cm \
-  -n argocd \
-  --type merge \
-  -p '{"data":{"server.insecure":"true"}}'
-```
-
-Anschließend wurde der Server neu gestartet:
-
-```bash
-kubectl rollout restart deployment argocd-server -n argocd
-kubectl rollout status deployment argocd-server -n argocd
-```
+Für die TLS-Terminierung am Ingress läuft Argo CD intern im HTTP-Modus. Das setzt der Patch
+[argocd-patch.yaml](argocd-patch.yaml) (`server.insecure: "true"` in `argocd-cmd-params-cm`).
 
 **Hinweis:** TLS wird am Ingress terminiert. Die Einstellung `server.insecure: "true"` betrifft die interne Verbindung zum Argo-CD-Server und ersetzt nicht das TLS-Zertifikat am Ingress.
 
@@ -151,7 +158,7 @@ spec:
     namespace: todo
 ```
 
-Die AppProject- und Application-Manifeste werden derzeit manuell mit `kubectl apply` auf den Cluster angewendet. Sie liegen im Repository, werden aber noch nicht automatisch durch eine übergeordnete Argo-CD-Application verwaltet.
+Die AppProject- und Application-Manifeste für `todo` und `yelb` werden manuell mit `kubectl apply` angewendet. Sie sind nicht Teil der root-app (App of Apps).
 
 ## GitOps-Workflow
 
@@ -246,3 +253,5 @@ kubectl get pods -n argocd
 - [x] Application `yelb` angelegt und synchronisiert
 - [x] GitOps-Test mit einer Manifeständerung erfolgreich durchgeführt
 - [x] Manueller Sync über die Argo-CD-Weboberfläche getestet
+- [x] Installation per Kustomize + Patches (Argo CD `v3.6.7`)
+- [x] App of Apps unter `infrastructure/argocd-apps` (metallb, metallb-config, dashboard, podinfo, petclinic)
