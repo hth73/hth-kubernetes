@@ -30,6 +30,10 @@ spec:
 
     spec:
       serviceAccountName: todo-ui
+      # Images liegen im privaten Docker-Hub-Repo hellemon/docker-repo
+      imagePullSecrets:
+        - name: dockerhub-pull-secret
+
       securityContext:
         runAsNonRoot: true
         runAsUser: 101

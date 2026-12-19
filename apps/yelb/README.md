@@ -77,25 +77,30 @@ Aufruf: <https://yelb.htdom.lan>
 
 ## Deployment
 
-Die Manifeste liegen unter `apps/yelb/`. Zuerst den Namespace anlegen:
+Yelb wird über die App of Apps von Argo CD ausgerollt
+([infrastructure/argocd-apps/yelb.yaml](../../infrastructure/argocd-apps/yelb.yaml), AppProject `yelb`).
+Das Datenbank-Secret liegt nicht im Git und muss **vor** dem ersten Sync existieren:
 
 ```bash
-kubectl apply -f apps/yelb/namespace.yaml
-```
-
-Das Datenbank-Secret entschlüsseln und anwenden:
-
-```bash
+kubectl create namespace yelb
 sops -d apps/yelb/secrets/yelb-db-secret.yaml | kubectl apply -f -
 ```
 
 > Falls das Secret bei dir an einem anderen Pfad liegt, den Pfad entsprechend anpassen.
 
-Anschließend die Anwendung mit Kustomize deployen:
+Danach synchronisiert Argo CD automatisch. Manuell ohne Argo CD:
 
 ```bash
 kubectl apply -k apps/yelb/
 ```
+
+Anpassungen an den aktuellen Cluster (KubeOne, Flatcar):
+
+| Thema | Umsetzung |
+| ----- | --------- |
+| Erreichbarkeit | über Traefik (`192.168.178.230`, MetalLB) unter `https://yelb.htdom.lan` |
+| TLS | `ui/server-certificate.yaml` mit ClusterIssuer `k8s-sub-ca`, Secret `yelb-pki-secret` |
+| Storage | PVC `yelb-pvc-worker1` über die Default-StorageClass `local-path`; kein statisches PV mehr auf `coreos-worker1` |
 
 ## Status prüfen
 
@@ -135,7 +140,7 @@ Browser -> Ingress -> yelb-ui -> yelb-appserver -> PostgreSQL
 
 ## Hinweise
 
-- PostgreSQL nutzt ein PersistentVolume. PV/PVC oder Datenverzeichnisse nicht unüberlegt löschen.
+- PostgreSQL nutzt einen PVC auf `local-path`. Die Daten liegen auf einem Node; PVC nicht unüberlegt löschen.
 - Zugangsdaten liegen in einem Kubernetes Secret und werden mit SOPS verschlüsselt verwaltet.
 - Der Datenbank-Init wird über die vorhandene Konfiguration bereitgestellt. Bei einer bereits initialisierten Datenbank werden Init-Skripte nicht erneut ausgeführt.
 - Änderungen an Service-Namen müssen auch in der Konfiguration des App Servers angepasst werden.

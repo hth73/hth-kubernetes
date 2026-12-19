@@ -12,7 +12,8 @@ metadata:
 spec:
   accessModes:
     - ReadWriteOnce
-  storageClassName: local-storage
+  # Default-StorageClass (infrastructure/local-path-storage), Volume entsteht auf dem Node des Pods
+  storageClassName: local-path
   resources:
     requests:
       storage: 20Gi

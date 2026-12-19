@@ -199,22 +199,41 @@ Wenn eine neue Image-Version veröffentlicht wird, müssen die Image-Tags in den
 
 ## Auf Kubernetes bereitstellen
 
-Der Namespace muss existieren, bevor Namespaced-Ressourcen erstellt werden.
+Todo wird über die App of Apps von Argo CD ausgerollt
+([infrastructure/argocd-apps/todo.yaml](../../infrastructure/argocd-apps/todo.yaml), AppProject `todo`).
+Zwei Secrets liegen nicht im Git und müssen **vor** dem ersten Sync im Namespace existieren:
 
 ```bash
-kubectl kustomize --load-restrictor LoadRestrictionsNone ./apps/todo | kubectl apply -f -
+kubectl create namespace todo
+
+# Datenbank-Zugangsdaten (SOPS-verschlüsselt im Repo)
 sops -d ./secrets/todo-db-secret.yaml | kubectl apply -f -
+
+# Pull-Secret für das private Docker-Hub-Repo hellemon/docker-repo
+kubectl create secret docker-registry dockerhub-pull-secret \
+  --namespace todo \
+  --docker-server=https://index.docker.io/v1/ \
+  --docker-username=YOUR_DOCKERHUB_USER \
+  --docker-password="${DOCKERHUB_TOKEN}"
 ```
 
-Wende anschließend die Datenbank-, Backend-, Frontend- und Ingress-Manifeste an, die im Repository gepflegt werden.
-
-Wenn die Kustomize-Konfiguration auf Projektebene vorbereitet ist, ist folgender Workflow vorgesehen:
+Danach synchronisiert Argo CD automatisch (`prune`, `selfHeal`). Manuell ohne Argo CD:
 
 ```bash
 kubectl apply -k ./apps/todo/
 ```
 
-Prüfe vor der Verwendung die Datei `kustomization.yaml`, damit alle benötigten Ressourcen enthalten sind und die erforderlichen Abhängigkeiten verfügbar sind.
+Anpassungen an den aktuellen Cluster (KubeOne, Flatcar):
+
+| Thema | Umsetzung |
+| ----- | --------- |
+| Erreichbarkeit | über Traefik (`192.168.178.230`, MetalLB) unter `https://todo.htdom.lan`; `/` → `todo-ui`, `/api` → `todo-app` |
+| TLS | `Certificate` aus `apps/templates/certificate` mit ClusterIssuer `k8s-sub-ca`, Secret `todo-pki-secret` |
+| Storage | PVC `todo-pvc-worker1` über die Default-StorageClass `local-path`; kein statisches PV mehr auf `coreos-worker1` |
+| Images | `imagePullSecrets: dockerhub-pull-secret` in `todo-app` und `todo-ui` |
+
+> Das Volume von `local-path` liegt auf dem Node, auf dem `todo-db` zuerst startet. Der Pod bleibt
+> danach an diesen Node gebunden; bei einem Neuaufbau der VMs sind die Daten weg.
 
 ### Deployment überprüfen
 
@@ -330,8 +349,8 @@ Die Anwendung wurde erfolgreich auf dem lokalen K3s-Cluster bereitgestellt.
 - [x] Frontend-Design mit CSS angepasst
 - [ ] CRUD-Funktionalität vollständig Ende-zu-Ende testen
 - [ ] Design der Benutzeroberfläche weiter verbessern
-- [ ] Kustomize-Konfiguration überprüfen
-- [ ] Argo-CD-GitOps-Integration einrichten
+- [x] Kustomize-Konfiguration überprüfen
+- [x] Argo-CD-GitOps-Integration einrichten (App of Apps)
 
 ## Nächste Schritte
 
