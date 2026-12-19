@@ -86,7 +86,7 @@ hth-kubernetes
   4. make k8s         Bootstrap: cert-manager, Traefik, Hubble-Ingress,
                       local-path-storage, Argo CD (inkl. root-app)
   5. Argo CD          App of Apps synchronisiert MetalLB, MetalLB-Config,
-                      Dashboard, podinfo, petclinic
+                      Dashboard, podinfo, petclinic, todo, yelb
 ```
 
 Die verfügbaren Targets zeigt `make help` im jeweiligen Repository.
@@ -106,6 +106,8 @@ Die [root-app.yaml](infrastructure/argocd/root-app.yaml) zeigt auf
 | [dashboard](infrastructure/argocd-apps/dashboard.yaml) | 2 | [infrastructure/dashboard](infrastructure/dashboard/) |
 | [podinfo](infrastructure/argocd-apps/podinfo.yaml) | 2 | [apps/podinfo](apps/podinfo/) |
 | [petclinic](infrastructure/argocd-apps/petclinic.yaml) | 2 | [apps/petclinic](apps/petclinic/) |
+| [todo](infrastructure/argocd-apps/todo.yaml) | 2 | [apps/todo](apps/todo/), eigenes AppProject `todo` |
+| [yelb](infrastructure/argocd-apps/yelb.yaml) | 2 | [apps/yelb](apps/yelb/), eigenes AppProject `yelb` |
 
 Eine neue Anwendung kommt in den Cluster, indem eine weitere Application-Datei unter
 `infrastructure/argocd-apps/` committet wird. Details: [Argo CD README](infrastructure/argocd/README.md).
@@ -140,8 +142,8 @@ Wie Traefik, MetalLB, cert-manager und Cilium bei einem Request zusammenspielen,
 | --------- | ----------- | ---------- | ---- |
 | Podinfo | [apps/podinfo](apps/podinfo/) | Argo CD (App of Apps) | [README](apps/podinfo/README.md) |
 | Petclinic | [apps/petclinic](apps/petclinic/) | Argo CD (App of Apps) | [README](apps/petclinic/README.md) |
-| Todo List | [apps/todo](apps/todo/) | Argo CD ([todo-application.yaml](infrastructure/argocd/todo-application.yaml), nicht in der root-app) | [README](apps/todo/README.md) |
-| yelb | [apps/yelb](apps/yelb/) | Argo CD ([yelb-application.yaml](infrastructure/argocd/yelb-application.yaml), nicht in der root-app) | [README](apps/yelb/README.md) |
+| Todo List | [apps/todo](apps/todo/) | Argo CD (App of Apps) | [README](apps/todo/README.md) |
+| yelb | [apps/yelb](apps/yelb/) | Argo CD (App of Apps) | [README](apps/yelb/README.md) |
 | Forgejo Git Server | [apps/forgejo](apps/forgejo/) | manuell | [README](apps/forgejo/srv/README.md) |
 | Node Log Collector (DaemonSet) | [apps/node-log-collector](apps/node-log-collector/) | manuell | [README](apps/node-log-collector/README.md) |
 | Vorlagen | [apps/templates](apps/templates/) | – | – |

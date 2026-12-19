@@ -65,6 +65,8 @@ Die Application `root` synchronisiert alle Application-Manifeste aus
 | `dashboard` | 2 | `dashboard` |
 | `podinfo` | 2 | `podinfo` |
 | `petclinic` | 2 | `petclinic` |
+| `todo` (AppProject `todo`, Wave 1) | 2 | `todo` |
+| `yelb` (AppProject `yelb`, Wave 1) | 2 | `yelb` |
 
 Neue Anwendung: Application-Datei unter `infrastructure/argocd-apps/` anlegen, committen, pushen.
 
@@ -158,7 +160,7 @@ spec:
     namespace: todo
 ```
 
-Die AppProject- und Application-Manifeste für `todo` und `yelb` werden manuell mit `kubectl apply` angewendet. Sie sind nicht Teil der root-app (App of Apps).
+Die AppProjects und Applications für `todo` und `yelb` liegen in [infrastructure/argocd-apps](../argocd-apps/) und werden von der root-app verwaltet. Die AppProjects erlauben nur Deployments in den jeweils eigenen Namespace.
 
 ## GitOps-Workflow
 
@@ -254,4 +256,4 @@ kubectl get pods -n argocd
 - [x] GitOps-Test mit einer Manifeständerung erfolgreich durchgeführt
 - [x] Manueller Sync über die Argo-CD-Weboberfläche getestet
 - [x] Installation per Kustomize + Patches (Argo CD `v3.6.7`)
-- [x] App of Apps unter `infrastructure/argocd-apps` (metallb, metallb-config, dashboard, podinfo, petclinic)
+- [x] App of Apps unter `infrastructure/argocd-apps` (metallb, metallb-config, dashboard, podinfo, petclinic, todo, yelb)

@@ -47,10 +47,14 @@ spec:
 
       containers:
         - name: petclinic
-          # JVM-Image, lokal gebaut und per ctr auf die Worker importiert
+          # JVM-Image (kein Native Image, sonst keine Traces mit Dash0), siehe Dockerfile
           image: hellemon/spring-petclinic:3.5.6-jvm
-          # nie aus einer Registry ziehen, nur das importierte Image verwenden
           imagePullPolicy: IfNotPresent
+          env:
+            # TLS endet an Traefik: X-Forwarded-Proto/-Host auswerten,
+            # damit Redirects auf https://petclinic.htdom.lan zeigen
+            - name: SERVER_FORWARD_HEADERS_STRATEGY
+              value: native
           ports:
             - name: http
               containerPort: 8080

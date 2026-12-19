@@ -4,7 +4,6 @@ kind: Kustomization
 resources:
   - "./serviceaccount.yaml"
   - "./rbac.yaml"
-  - "./db/persistent-volume.yaml"
   - "./db/persistent-volume-claim.yaml"
   - "./db/statefulset.yaml"
   - "./db/service.yaml"

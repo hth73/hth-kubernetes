@@ -89,7 +89,7 @@ Durchgezogene Pfeile sind Datenverkehr, gestrichelte Pfeile sind Auflösung bzw.
 | Service | `traefik` vom Typ `LoadBalancer`, Annotation `metallb.io/loadBalancerIPs: 192.168.178.230` | [values.yaml](values.yaml) |
 | Pods | 2 Traefik-Replicas, je eine pro Worker | [values.yaml](values.yaml) |
 | Routing-Regel | `Ingress` mit `host`, `tls.secretName`, `ingressClassName: traefik` | im Verzeichnis der Anwendung, z. B. [apps/petclinic/ingress.yaml](../../apps/petclinic/ingress.yaml) |
-| Zertifikat | Annotation `cert-manager.io/clusterissuer: k8s-sub-ca` oder eigene `Certificate`-Resource | [../cert-manager](../cert-manager/README.md) |
+| Zertifikat | eigene `Certificate`-Resource (`server-certificate.yaml`) von der `ClusterIssuer` `k8s-sub-ca` | [../cert-manager](../cert-manager/README.md) |
 | Datenpfad | Cilium mit `kubeProxyReplacement: true` | [../cilium](../cilium/README.md) |
 
 ## Der Weg eines Requests Schritt für Schritt
@@ -125,8 +125,8 @@ sequenceDiagram
   participant K8s as Kubernetes-API
   participant CM as cert-manager
   participant T as Traefik
-  Git->>K8s: Ingress mit Annotation cert-manager.io/clusterissuer: k8s-sub-ca
-  CM->>K8s: sieht Ingress, legt Certificate an (ingress-shim)
+  Git->>K8s: Certificate (server-certificate.yaml) + Ingress
+  CM->>K8s: sieht Certificate mit issuerRef k8s-sub-ca
   CM->>CM: signiert mit Sub-CA (k8s-sub-ca-secret)
   CM->>K8s: schreibt Secret (tls.crt, tls.key)
   T->>K8s: liest Ingress + Secret
@@ -139,9 +139,14 @@ Die Kette ist **Root-CA `k8s-root-ca` → Sub-CA `k8s-sub-ca` → Server-Zertifi
 Zertifikaten vertraut, muss die Root-CA auf dem Client importiert sein; `make export-ca-certs`
 exportiert sie (`k8s-root-ca.crt`, `k8s-sub-ca.crt`).
 
-In einigen Apps liegt zusätzlich eine explizite `Certificate`-Resource (`server-certificate.yaml`,
-z. B. bei Petclinic, Argo CD und Hubble). Damit lassen sich Laufzeit, Schlüsseltyp (ECDSA 256) und
-Subject festlegen; das Ergebnis ist dasselbe Secret.
+Jede App bringt ihre `Certificate`-Resource selbst mit (`server-certificate.yaml`, bei todo über
+`apps/templates/certificate`). Darin stehen Laufzeit (90 Tage), Schlüsseltyp (ECDSA 256) und Subject.
+Der Ingress verweist nur über `tls.secretName` auf das Secret.
+
+> Alternativ kann cert-manager das Zertifikat direkt aus dem Ingress erzeugen (ingress-shim). Die
+> Annotation dafür heißt `cert-manager.io/cluster-issuer` (mit Bindestrich). Die früher im Repo
+> verwendete Schreibweise `cert-manager.io/clusterissuer` wird von cert-manager ignoriert und wurde
+> deshalb aus den Ingress-Resourcen entfernt.
 
 ## Konfiguration (values.yaml)
 
@@ -206,8 +211,6 @@ kind: Ingress
 metadata:
   name: myapp
   namespace: myapp
-  annotations:
-    cert-manager.io/clusterissuer: k8s-sub-ca
 spec:
   ingressClassName: traefik
   tls:
@@ -227,6 +230,10 @@ spec:
                   number: 80
 ```
 
+Dazu die passende `Certificate`-Resource (Muster wie
+[apps/podinfo/server-certificate.yaml](../../apps/podinfo/server-certificate.yaml)) mit
+`secretName: myapp-pki-secret` und `issuerRef.name: k8s-sub-ca`.
+
 Danach `myapp.htdom.lan` im DNS bzw. in `/etc/hosts` auf `192.168.178.230` zeigen lassen.
 
 ## Veröffentlichte Hosts
@@ -238,8 +245,8 @@ Danach `myapp.htdom.lan` im DNS bzw. in `/etc/hosts` auf `192.168.178.230` zeige
 | `hubble.htdom.lan` | [infrastructure/cilium/hubble-ui-ingress.yaml](../cilium/hubble-ui-ingress.yaml) | `k8s-sub-ca` |
 | `podinfo.htdom.lan` | [apps/podinfo/ingress.yaml](../../apps/podinfo/ingress.yaml) | `k8s-sub-ca` |
 | `petclinic.htdom.lan` | [apps/petclinic/ingress.yaml](../../apps/petclinic/ingress.yaml) | `k8s-sub-ca` |
-| `todo.htdom.lan` | [apps/todo/ui/ingress.yaml](../../apps/todo/ui/ingress.yaml) | `htdom-sub-ca` (siehe Bekannte Punkte) |
-| `yelb.htdom.lan` | [apps/yelb/ui/ingress.yaml](../../apps/yelb/ui/ingress.yaml) | `htdom-sub-ca` (siehe Bekannte Punkte) |
+| `todo.htdom.lan` | [apps/todo/ui/ingress.yaml](../../apps/todo/ui/ingress.yaml) | `k8s-sub-ca` |
+| `yelb.htdom.lan` | [apps/yelb/ui/ingress.yaml](../../apps/yelb/ui/ingress.yaml) | `k8s-sub-ca` |
 | `git.htdom.lan` | Forgejo Helm-Values [apps/forgejo/srv/values.yaml](../../apps/forgejo/srv/values.yaml) | – |
 
 Beispiel `/etc/hosts` auf dem Client:
@@ -282,8 +289,8 @@ kubectl logs -n traefik -l app.kubernetes.io/name=traefik --tail=100
 
 ## Bekannte Punkte
 
-- `apps/todo` und `apps/yelb` referenzieren noch die `ClusterIssuer` `htdom-sub-ca`. Im Cluster heißt
-  sie inzwischen `k8s-sub-ca`; für diese Ingress-Resourcen wird daher kein Zertifikat ausgestellt.
+- Traefik antwortet auch auf Port 80 ohne Umleitung auf HTTPS. Eine globale Umleitung ginge über
+  `ports.web.redirections` in [values.yaml](values.yaml).
 - Für Argo CD ist `server.insecure: "true"` gesetzt, weil TLS an Traefik endet
   ([Argo CD](../argocd/README.md)).
 - `make platform` in hth-ansible-wks installiert Traefik mit eigenen Values

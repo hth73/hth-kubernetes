@@ -7,9 +7,7 @@ metadata:
     app.kubernetes.io/name: petclinic
     app: petclinic
     environment: dev
-  annotations:
-    cert-manager.io/clusterissuer: k8s-sub-ca
-    
+  # TLS-Zertifikat kommt aus server-certificate.yaml (Certificate von k8s-sub-ca)
 spec:
   ingressClassName: traefik
   tls:
