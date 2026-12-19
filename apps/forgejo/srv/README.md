@@ -9,11 +9,11 @@
 ---
 
 * [Forgejo Helm Chart](https://code.forgejo.org/forgejo-helm/forgejo-helm)
-* [TrueNAS ISCSI LUNs](../../infrastructure/iscsi-storage/README.md)
+* [TrueNAS ISCSI LUNs](../../../infrastructure/iscsi-storage/README.md)
 
 ---
 
-[Back to home](../../../README_k3s.md)
+[Back to home](../../../README.md)
 
 ---
 

@@ -7,16 +7,18 @@
 <img src="https://img.shields.io/badge/VirtualBox-2F61B4?style=flat&logo=virtualbox&labelColor=ffffff&logoColor=2F61B4" /> <img src="https://img.shields.io/badge/Flatcar%20Container%20Linux-51A2DA?style=flat&logo=linux&labelColor=ffffff&logoColor=5277C3" /> <img src="https://img.shields.io/badge/Kubernetes-326CE5?style=flat&logo=kubernetes&labelColor=ffffff&logoColor=326CE5" /> <img src="https://img.shields.io/badge/kubeone-326CE5?style=flat&logo=kubernetes&labelColor=ffffff&logoColor=326CE5" /> <img src="https://img.shields.io/badge/Cilium-F8C517?style=flat&logo=cilium&labelColor=ffffff&logoColor=F8C517" />
 
 
+[Zurück zur Übersicht](README.md)
+
 ## 1. Architektur und Versionsstand
 
 | Komponente         | Stand                                                     |
 | ------------------ | --------------------------------------------------------- |
 | Provisionierung    | Packer (Image), Vagrant / VirtualBox (VMs)                |
-| Betriebssystem     | Flatcar Container Linux `4757.2.5`                        |
-| Cluster-Management | KubeOne `v1.15.0`                                         |
-| Kubernetes         | `v1.37.2`                                                 |
+| Betriebssystem     | Flatcar Container Linux `4757.2.6`                        |
+| Cluster-Management | KubeOne `v1.15.2`                                         |
+| Kubernetes         | `v1.37.4`                                                 |
 | Container Runtime  | containerd `2.2.5`                                        |
-| CNI                | Cilium `1.20.4` (Helm-Release über KubeOne)               |
+| CNI                | Cilium `1.20.6` (Helm-Release über KubeOne)               |
 | kube-proxy         | nicht installiert, Cilium `kubeProxyReplacement: true`    |
 | Routing            | Native Routing, `autoDirectNodeRoutes: true`              |
 | Verschlüsselung    | WireGuard (Pod-zu-Pod)                                    |
@@ -26,9 +28,10 @@
 | Service-Netz       | `10.96.0.0/12`                                            |
 | Node-Netz          | Bridged LAN `192.168.178.0/24`, Interface `enp0s8`        |
 | NAT-Interface      | `enp0s3` (Vagrant-Standard, Egress-Masquerading)          |
-| cert-manager       | `v1.21.3` (Root-CA + Sub-CA als ClusterIssuer)            |
-| MetalLB            | `0.16.2`, L2-Modus, Pool `192.168.178.230-239`            |
-| Ingress            | Traefik Chart `42.4.0`, 2 Replicas auf den Workern        |
+| cert-manager       | Root-CA + Sub-CA als ClusterIssuer, im Bootstrap          |
+| MetalLB            | `0.16.2` über Argo CD, L2, Pool `lan-pool` `.230-.239`    |
+| Ingress            | Traefik, `LoadBalancer` auf `192.168.178.230`             |
+| GitOps             | Argo CD `v3.6.7` (Kustomize + Patches), App of Apps       |
 
 ### Nodes
 
@@ -74,9 +77,13 @@ hth-ansible-wks/
 1. Packer        Flatcar-Image bauen          -> packer/flatcar/flatcar-base.box
 2. Vagrant       3 VMs erzeugen               -> 192.168.178.210/213/214
 3. make bootstrap  KubeOne: Kubernetes + Cilium -> Master init, Cilium, Worker-Join
-4. make platform   Helm: cert-manager, MetalLB, Traefik + Configs
-5. make verify     Cluster pruefen
+4. make verify     Cluster pruefen
+--- hth-kubernetes ---
+5. make k8s        Bootstrap: cert-manager, Traefik, Argo CD (root-app)
+6. Argo CD         App of Apps: MetalLB, MetalLB-Config, Dashboard, podinfo, petclinic
 ```
+
+Schritte 5 und 6 sind in Abschnitt [7.1](#71-plattform-und-gitops-hth-kubernetes) beschrieben.
 
 ## 4. Flatcar-Image mit Packer bauen
 
@@ -191,8 +198,8 @@ Daraus folgt:
   (cert-manager, MetalLB, Cilium-CRs). Sie scheitern endlos, und KubeOne
   erreicht weder die Helm-Releases noch den Worker-Join.
 - **Nur Cilium läuft über KubeOne.** Alles, was auf Workern laufen muss
-  (cert-manager, Traefik, MetalLB-Controller), kommt erst danach per
-  `make platform`.
+  (cert-manager, Traefik, MetalLB-Controller), kommt erst danach
+  (siehe [7.1](#71-plattform-und-gitops-hth-kubernetes)).
 - Pfade in `chart:` und `valuesFile:` sind **relativ zum Arbeitsverzeichnis**,
   nicht zum Manifest. `kubeone apply` muss daher in `inventory/kubeone`
   laufen. Das Makefile erledigt das.
@@ -224,7 +231,7 @@ helmReleases:
     chart: cilium
     repoURL: https://helm.cilium.io/
     namespace: kube-system
-    version: "1.20.4"
+    version: "1.20.6"
     wait: true
     timeout: 10m
     values:
@@ -337,6 +344,34 @@ Versionen der Plattform-Charts lassen sich überschreiben:
 make platform CERT_MANAGER_VERSION=v1.21.3 METALLB_VERSION=0.16.2 TRAEFIK_VERSION=42.4.0
 ```
 
+### 7.1 Plattform und GitOps (hth-kubernetes)
+
+Nach `make bootstrap` (und `make verify`) übernimmt das Repository
+[hth-kubernetes](README.md) Plattform und Anwendungen:
+
+```bash
+cd ../hth-kubernetes
+make k8s
+```
+
+`make k8s` führt [scripts/k8s/bootstrap.sh](scripts/k8s/bootstrap.sh) aus (cert-manager mit
+Root-CA/Sub-CA, Traefik, Hubble-Ingress), exportiert die CA-Zertifikate, legt
+`local-path-storage` an und installiert Argo CD `v3.6.7` per Kustomize inklusive `root-app`.
+Die App of Apps unter [infrastructure/argocd-apps](infrastructure/argocd-apps/) synchronisiert danach:
+
+| Application | Sync-Wave | Inhalt |
+| ----------- | --------- | ------ |
+| `metallb` | 0 | Helm-Chart `0.16.2` |
+| `metallb-config` | 1 | IPAddressPool `lan-pool` `192.168.178.230-192.168.178.239`, L2Advertisement |
+| `dashboard`, `podinfo`, `petclinic` | 2 | Anwendungen |
+
+Traefik erhält per Annotation `metallb.io/loadBalancerIPs` die feste IP `192.168.178.230`
+([infrastructure/traefik/values.yaml](infrastructure/traefik/values.yaml)).
+Siehe auch [Argo CD README](infrastructure/argocd/README.md).
+
+> `make platform` in hth-ansible-wks installiert cert-manager, MetalLB und Traefik ebenfalls per Helm.
+> Wird MetalLB über Argo CD verwaltet, `make platform` nicht zusätzlich ausführen (siehe Offene Punkte).
+
 ## 8. Zustand prüfen
 
 ```bash
@@ -406,7 +441,8 @@ KubeOne-Upgrade prüfen, ob das Verhalten behoben ist.
 - `cilium` und `cilium-node-ipam` gehören KubeOne: Änderungen in
   `kubeone.yaml` bzw. `helm/` vornehmen und `make bootstrap` ausführen,
   nicht `helm upgrade` von Hand.
-- `cert-manager`, `metallb`, `traefik` werden per `make platform` verwaltet.
+- `cert-manager` und `traefik` kommen aus dem Bootstrap in hth-kubernetes (`make k8s`),
+  `metallb` und die Anwendungen verwaltet Argo CD.
 
 ## 10. Offene Punkte
 
@@ -415,3 +451,5 @@ KubeOne-Upgrade prüfen, ob das Verhalten behoben ist.
 - [ ] Funktionstests: Pod-zu-Pod über Nodes, DNS, ClusterIP-Service, WireGuard-Peers,
       LoadBalancer-IP über MetalLB, Ingress über Traefik
 - [ ] Makefile um `up`, `destroy`, `preflight` erweitern, sobald alle Komponenten stabil laufen
+- [ ] `make platform` (hth-ansible-wks) mit dem Argo-CD-Weg abgleichen: MetalLB wird doppelt verwaltet,
+      cert-manager-Version weicht ab (`v1.21.3` im Makefile, `v1.22.0` in `scripts/k8s/bootstrap.sh`)
