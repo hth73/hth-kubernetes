@@ -1,0 +1,22 @@
+github/hth-kubernetes/infrastructure/argocd-apps/podinfo.yamlapiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: dashboard
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/hth73/hth-kubernetes.git
+    targetRevision: main
+    path: infrastructure/dashboard
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: dashboard
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

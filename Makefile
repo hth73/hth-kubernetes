@@ -4,7 +4,7 @@ export KUBECONFIG := $(HOME)/.kube/config
 
 .NOTPARALLEL:
 
-.PHONY: help all k3s k8s bootstrap-k3s bootstrap-k8s export-ca-certs deploy-local-path-storage deploy-podinfo deploy-headlamp deploy-argocd
+.PHONY: help all k3s k8s bootstrap-k3s bootstrap-k8s export-ca-certs deploy-local-path-storage deploy-argocd
 
 # Standard-Setup
 all: k8s
@@ -18,12 +18,10 @@ help:
 	@echo "  make bootstrap-k8s              Bootstrap kubeadm infrastructure"
 	@echo "  make export-ca-certs            Export CA certificates"
 	@echo "  make deploy-local-path-storage  Deploy local-path StorageClass"
-	@echo "  make deploy-podinfo             Deploy podinfo"
-	@echo "  make deploy-headlamp            Deploy Headlamp"
 	@echo "  make deploy-argocd              Install Argo CD"
 
-k3s: bootstrap-k3s export-ca-certs deploy-local-path-storage deploy-podinfo deploy-headlamp deploy-argocd
-k8s: bootstrap-k8s export-ca-certs deploy-local-path-storage deploy-podinfo deploy-headlamp deploy-argocd
+k3s: bootstrap-k3s export-ca-certs deploy-local-path-storage deploy-argocd
+k8s: bootstrap-k8s export-ca-certs deploy-local-path-storage deploy-argocd
 
 bootstrap-k3s:
 	./scripts/k3s/bootstrap.sh
@@ -37,17 +35,10 @@ export-ca-certs:
 deploy-local-path-storage:
 	kubectl apply -k ./infrastructure/local-path-storage
 
-deploy-podinfo:
-	kubectl apply -k ./apps/podinfo
-
-deploy-headlamp:
-	kubectl apply -k ./infrastructure/dashboard
-
 deploy-argocd:
 	kubectl create namespace argocd --dry-run=client -o yaml | kubectl apply -f -
-	kubectl apply -n argocd --server-side --force-conflicts -f https://raw.githubusercontent.com/argoproj/argo-cd/v3.5.5/manifests/install.yaml
-	kubectl rollout status deployment/argocd-server -n argocd --timeout=300s
 	kubectl apply -k ./infrastructure/argocd
+	kubectl rollout status deployment/argocd-server -n argocd --timeout=300s
 	kubectl wait -n argocd --for=jsonpath='{.data.server\.insecure}'=true configmap/argocd-cmd-params-cm --timeout=60s
 	kubectl rollout restart deployment/argocd-server -n argocd
 	kubectl rollout status deployment/argocd-server -n argocd --timeout=180s

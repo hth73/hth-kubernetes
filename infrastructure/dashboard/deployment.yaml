@@ -33,7 +33,7 @@ spec:
 
       containers:
         - name: headlamp
-          image: ghcr.io/headlamp-k8s/headlamp:v0.45.0
+          image: ghcr.io/headlamp-k8s/headlamp:v0.46.0
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false
@@ -47,7 +47,7 @@ spec:
             - name: HEADLAMP_CONFIG_SERVICE_NAME
               value: "dashboard"
             - name: HEADLAMP_CONFIG_SERVICE_VERSION
-              value: "v0.45.0"
+              value: "v0.46.0"
           ports:
             - containerPort: 4466
               name: http

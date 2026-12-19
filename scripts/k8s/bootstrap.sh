@@ -14,7 +14,7 @@ kubecfg
 # --------------------------------------------------
 # Versions / configuration
 # --------------------------------------------------
-CERT_MANAGER_VERSION="${CERT_MANAGER_VERSION:-v1.21.5}"
+CERT_MANAGER_VERSION="${CERT_MANAGER_VERSION:-v1.22.0}"
 TRAEFIK_CHART_VERSION=""
 
 # --------------------------------------------------
@@ -79,8 +79,8 @@ info "Applying Root CA and Sub-CA resources"
 kubectl apply -k "infrastructure/cert-manager"
 
 info "Waiting for Root CA and Sub-CA certificates"
-kubectl wait --for=condition=Ready certificate/htdom-root-ca -n cert-manager --timeout=300s
-kubectl wait --for=condition=Ready certificate/htdom-sub-ca -n cert-manager --timeout=300s
+kubectl wait --for=condition=Ready certificate/k8s-root-ca -n cert-manager --timeout=300s
+kubectl wait --for=condition=Ready certificate/k8s-sub-ca -n cert-manager --timeout=300s
 
 # --------------------------------------------------
 # Traefik

@@ -12,7 +12,7 @@
 | Komponente         | Stand                                                     |
 | ------------------ | --------------------------------------------------------- |
 | Provisionierung    | Packer (Image), Vagrant / VirtualBox (VMs)                |
-| Betriebssystem     | Flatcar Container Linux `4757.2.3`                        |
+| Betriebssystem     | Flatcar Container Linux `4757.2.5`                        |
 | Cluster-Management | KubeOne `v1.15.0`                                         |
 | Kubernetes         | `v1.37.2`                                                 |
 | Container Runtime  | containerd `2.2.5`                                        |
