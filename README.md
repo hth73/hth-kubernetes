@@ -119,16 +119,20 @@ Eine neue Anwendung kommt in den Cluster, indem eine weitere Application-Datei u
 | ---------- | ----------- | ---------------- | ---- |
 | Argo CD | [infrastructure/argocd](infrastructure/argocd/) | `make deploy-argocd` | [README](infrastructure/argocd/README.md) |
 | cert-manager | [infrastructure/cert-manager](infrastructure/cert-manager/) | Bootstrap (`scripts/*/bootstrap.sh`) | [README](infrastructure/cert-manager/README.md) |
-| Traefik | [infrastructure/traefik](infrastructure/traefik/) | Bootstrap (Helm, `values.yaml`) | – |
-| MetalLB | [infrastructure/metallb](infrastructure/metallb/) | Argo CD | – |
-| Cilium (Hubble-Ingress) | [infrastructure/cilium](infrastructure/cilium/) | Bootstrap | – |
+| Traefik | [infrastructure/traefik](infrastructure/traefik/) | Bootstrap (Helm, `values.yaml`) | [README](infrastructure/traefik/README.md) |
+| MetalLB | [infrastructure/metallb](infrastructure/metallb/) | Argo CD | [README](infrastructure/metallb/README.md) |
+| Cilium (Hubble-Ingress) | [infrastructure/cilium](infrastructure/cilium/) | KubeOne bzw. Bootstrap | [README](infrastructure/cilium/README.md) |
 | Headlamp Dashboard | [infrastructure/dashboard](infrastructure/dashboard/) | Argo CD | [README](infrastructure/dashboard/README.md) |
-| local-path-storage | [infrastructure/local-path-storage](infrastructure/local-path-storage/) | `make deploy-local-path-storage` | – |
+| local-path-storage | [infrastructure/local-path-storage](infrastructure/local-path-storage/) | `make deploy-local-path-storage` | [README](infrastructure/local-path-storage/README.md) |
 | TrueNAS iSCSI Storage | [infrastructure/iscsi-storage](infrastructure/iscsi-storage/) | manuell | [README](infrastructure/iscsi-storage/README.md) |
 | etcd | [infrastructure/etcd](infrastructure/etcd/) | manuell | [README](infrastructure/etcd/README.md) |
-| CoreDNS | [infrastructure/coredns](infrastructure/coredns/) | – | – |
-| metrics-server | [infrastructure/metrics-server](infrastructure/metrics-server/) | – | – |
-| Dash0 Monitoring | [infrastructure/dash0](infrastructure/dash0/) | [scripts/enable_dash0_monitoring.sh](scripts/enable_dash0_monitoring.sh) | – |
+| CoreDNS | [infrastructure/coredns](infrastructure/coredns/) | K3s-Bootstrap; sonst kubeadm/KubeOne | [README](infrastructure/coredns/README.md) |
+| metrics-server | [infrastructure/metrics-server](infrastructure/metrics-server/) | manuell (kubeadm); K3s/KubeOne bringen ihn mit | [README](infrastructure/metrics-server/README.md) |
+| Dash0 Monitoring | [infrastructure/dash0](infrastructure/dash0/) | Helm (manuell) + [scripts/enable_dash0_monitoring.sh](scripts/enable_dash0_monitoring.sh) | [README](infrastructure/dash0/README.md) |
+
+Wie Traefik, MetalLB, cert-manager und Cilium bei einem Request zusammenspielen, beschreiben
+[Traefik](infrastructure/traefik/README.md#schaubild-ein-request-von-außen-bis-zum-pod) und
+[Cilium](infrastructure/cilium/README.md#schaubild-wie-alles-zusammenspielt).
 
 ## Anwendungen
 
