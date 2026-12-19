@@ -50,7 +50,7 @@ spec:
           # JVM-Image, lokal gebaut und per ctr auf die Worker importiert
           image: hellemon/spring-petclinic:3.5.6-jvm
           # nie aus einer Registry ziehen, nur das importierte Image verwenden
-          imagePullPolicy: Never
+          imagePullPolicy: IfNotPresent
           ports:
             - name: http
               containerPort: 8080
