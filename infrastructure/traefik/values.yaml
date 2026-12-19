@@ -20,9 +20,20 @@ ports:
     hostPort: 443
     nodePort: 30443
 
+# service:
+#   spec:
+#     type: NodePort
+
 service:
+  annotations:
+    metallb.io/loadBalancerIPs: 192.168.178.230
   spec:
-    type: NodePort
+    type: LoadBalancer
+
+providers:
+  kubernetesIngress:
+    publishedService:
+      enabled: true
 
 affinity:
   podAntiAffinity:
