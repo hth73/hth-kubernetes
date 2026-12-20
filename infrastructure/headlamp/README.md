@@ -1,7 +1,7 @@
 # Headlamp Kubernetes UI
 
 <p>
-  <img src="../../images/headlamp_headlamp.jpg" width="50%" height="50%" />
+  <img src="../../images/headlamp_dashboard.jpg" width="50%" height="50%" />
 </p>
 
 ---

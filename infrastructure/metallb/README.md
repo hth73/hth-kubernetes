@@ -89,9 +89,18 @@ kubectl get svc -A --field-selector spec.type=LoadBalancer
 kubectl get servicel2statuses -n metallb-system 2>/dev/null || \
   kubectl logs -n metallb-system -l app.kubernetes.io/component=speaker --tail=50 | grep -i announc
 
-# Vom Laptop aus: antwortet die IP, und welche MAC steht dahinter?
-ping -c1 192.168.178.230 && ip neigh | grep 192.168.178.230
+# Vom Laptop aus: welche MAC steht hinter der IP? (muss die enp0s8-MAC des ankündigenden Nodes sein)
+ip neigh | grep 192.168.178.230
+
+# Erreichbarkeit per TCP testen, nicht per ping
+curl -sk -o /dev/null -w '%{http_code}\n' --resolve petclinic.htdom.lan:443:192.168.178.230 https://petclinic.htdom.lan/
 ```
+
+> **Ping auf `192.168.178.230` antwortet nicht, und das ist normal.** Die IP liegt auf keinem
+> Interface eines Nodes. MetalLB beantwortet nur die ARP-Anfrage, und Cilium leitet per eBPF nur die
+> Service-Ports (TCP 80/443) an Traefik weiter. Ein ICMP-Echo landet zwar auf dem ankündigenden Node,
+> der findet aber keinen Empfänger und meldet `Destination Host Unreachable`, z. B.
+> `From 192.168.178.214`. Die Absender-IP verrät dabei, welcher Node die IP gerade ankündigt.
 
 ## Hinweise
 
