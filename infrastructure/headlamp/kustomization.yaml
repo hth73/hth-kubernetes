@@ -9,3 +9,4 @@ resources:
   - server-certificate.yaml
   - ingress.yaml
   - rbac.yaml
+  - headlamp-token.yaml

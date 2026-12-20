@@ -56,7 +56,7 @@ The effective permissions depend on the active Kubernetes identity and its RBAC 
 Deploy the manifests using Kustomize:
 
 ```bash
-kubectl apply -k apps/headlamp/
+kubectl apply -k infrastructure/headlamp
 ```
 
 Check the deployment:
@@ -72,7 +72,21 @@ kubectl auth can-i patch deployments \
 Create Access Token for the headlamp and developer Serviceaccount
 
 ```bash
+# Create a new admin access token for the Headlamp UI
 kubectl create token headlamp -n headlamp
+
+# A permanent admin access token is created via headlamp-token.yaml
+kubectl -n headlamp get secret headlamp-token -o jsonpath='{.data.token}' | base64 --decode
+
+# Store permanent admin access token in gopass
+kubectl -n headlamp get secret headlamp-token -o jsonpath='{.data.token}' | base64 --decode | gopass insert privat/homelab/headlamp/token --force
+
+# Use gopass to retrieve the token for the Headlamp UI logging.
+gopass show -o privat/homelab/headlamp/token
+gopass show -o -c privat/homelab/headlamp/token
+gopass show --password --clip privat/homelab/headlamp/token
+
+# Create new read access token for the headlamp
 kubectl create token developer -n todo
 ```
 
