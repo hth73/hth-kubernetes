@@ -6,6 +6,7 @@ resources:
   - "./db/configmap.yaml"
   - "./db/statefulset.yaml"
   - "./db/service.yaml"
+  - "./db/external-secret.yaml"
   - "./redis/configmap.yaml"
   - "./redis/deployment.yaml"
   - "./redis/service.yaml"
