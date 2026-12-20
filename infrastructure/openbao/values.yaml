@@ -1,0 +1,46 @@
+# ----------------------------------------------------------------
+# OpenBao – Helm-Values (Chart openbao/openbao 0.30.9)
+# Standalone, ein Pod, Daten auf local-path. OpenBao ist pro Cluster
+# und kurzlebig: Inhalte werden nach jedem Neuaufbau aus gopass eingespielt.
+# ----------------------------------------------------------------
+
+# Agent-Injector nicht nötig, Secrets kommen später über den External Secrets Operator
+injector:
+  enabled: false
+
+server:
+  # Ein Pod, Storage-Backend "pebbledb" auf dem PVC (Standard-Config des Charts)
+  standalone:
+    enabled: true
+
+  dataStorage:
+    enabled: true
+    size: 2Gi
+    storageClass: local-path
+
+  nodeSelector:
+    node-role.kubernetes.io/worker: "true"
+
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      memory: 256Mi
+
+  ingress:
+    enabled: true
+    ingressClassName: traefik
+    annotations:
+      # richtige Schreibweise mit Bindestrich: cert-manager legt das Zertifikat selbst an
+      cert-manager.io/cluster-issuer: k8s-sub-ca
+    hosts:
+      - host: bao.htdom.lan
+    tls:
+      - secretName: openbao-pki-secret
+        hosts:
+          - bao.htdom.lan
+
+# Weboberfläche einschalten
+ui:
+  enabled: true
