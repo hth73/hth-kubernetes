@@ -16,7 +16,7 @@
 
 Der metrics-server fragt regelmäßig den Kubelet jedes Nodes nach CPU- und RAM-Verbrauch und stellt die
 Werte über die **Metrics API** (`metrics.k8s.io`) bereit. Darauf bauen `kubectl top`, der
-Horizontal Pod Autoscaler und headlamps wie Headlamp auf. Er speichert keine Historie.
+Horizontal Pod Autoscaler und Dashboards wie Headlamp auf. Er speichert keine Historie.
 
 ```mermaid
 flowchart LR

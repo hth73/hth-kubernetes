@@ -15,7 +15,7 @@
 * [Cert Manager](infrastructure/cert-manager/README.md)
 * [etcd - key-value store](infrastructure/etcd/README.md)
 * [Node Log Collector - DaemonSet](apps/node-log-collector/README.md)
-* [Headlamp Kubernetes UI](infrastructure/dashboard/README.md)
+* [Headlamp Kubernetes UI](infrastructure/headlamp/README.md)
 * [Argo CD – GitOps im Kubernetes](infrastructure/argocd/README.md)
 * [Kustomize – Kubernetes-Manifeste verwalten](infrastructure/kustomize/README.md)
 * [Popeye Kubernetes Live Cluster Linter](infrastructure/popeye/README.md)

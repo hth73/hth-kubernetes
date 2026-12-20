@@ -86,7 +86,7 @@ hth-kubernetes
   4. make k8s         Bootstrap: cert-manager, Traefik, Hubble-Ingress,
                       local-path-storage, Argo CD (inkl. root-app)
   5. Argo CD          App of Apps synchronisiert MetalLB, MetalLB-Config,
-                      Dashboard, podinfo, petclinic, todo, yelb
+                      Headlamp, podinfo, petclinic, todo, yelb
 ```
 
 Die verfügbaren Targets zeigt `make help` im jeweiligen Repository.
@@ -103,7 +103,7 @@ Die [root-app.yaml](infrastructure/argocd/root-app.yaml) zeigt auf
 | ----------- | --------- | ------ |
 | [metallb](infrastructure/argocd-apps/metallb.yaml) | 0 | Helm-Chart `metallb` `0.16.2` |
 | [metallb-config](infrastructure/argocd-apps/metallb-config.yaml) | 1 | [infrastructure/metallb](infrastructure/metallb/) (IPAddressPool `lan-pool`, L2Advertisement) |
-| [dashboard](infrastructure/argocd-apps/dashboard.yaml) | 2 | [infrastructure/dashboard](infrastructure/dashboard/) |
+| [headlamp](infrastructure/argocd-apps/headlamp.yaml) | 2 | [infrastructure/headlamp](infrastructure/headlamp/) |
 | [podinfo](infrastructure/argocd-apps/podinfo.yaml) | 2 | [apps/podinfo](apps/podinfo/) |
 | [petclinic](infrastructure/argocd-apps/petclinic.yaml) | 2 | [apps/petclinic](apps/petclinic/) |
 | [todo](infrastructure/argocd-apps/todo.yaml) | 2 | [apps/todo](apps/todo/), eigenes AppProject `todo` |
@@ -124,7 +124,7 @@ Eine neue Anwendung kommt in den Cluster, indem eine weitere Application-Datei u
 | Traefik | [infrastructure/traefik](infrastructure/traefik/) | Bootstrap (Helm, `values.yaml`) | [README](infrastructure/traefik/README.md) |
 | MetalLB | [infrastructure/metallb](infrastructure/metallb/) | Argo CD | [README](infrastructure/metallb/README.md) |
 | Cilium (Hubble-Ingress) | [infrastructure/cilium](infrastructure/cilium/) | KubeOne bzw. Bootstrap | [README](infrastructure/cilium/README.md) |
-| Headlamp Dashboard | [infrastructure/dashboard](infrastructure/dashboard/) | Argo CD | [README](infrastructure/dashboard/README.md) |
+| Headlamp | [infrastructure/headlamp](infrastructure/headlamp/) | Argo CD | [README](infrastructure/headlamp/README.md) |
 | local-path-storage | [infrastructure/local-path-storage](infrastructure/local-path-storage/) | `make deploy-local-path-storage` | [README](infrastructure/local-path-storage/README.md) |
 | TrueNAS iSCSI Storage | [infrastructure/iscsi-storage](infrastructure/iscsi-storage/) | manuell | [README](infrastructure/iscsi-storage/README.md) |
 | etcd | [infrastructure/etcd](infrastructure/etcd/) | manuell | [README](infrastructure/etcd/README.md) |
