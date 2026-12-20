@@ -4,7 +4,8 @@ export KUBECONFIG := $(HOME)/.kube/config
 
 .NOTPARALLEL:
 
-.PHONY: help all k3s k8s bootstrap-k3s bootstrap-k8s export-ca-certs deploy-local-path-storage deploy-argocd
+.PHONY: help all k3s k8s bootstrap-k3s bootstrap-k8s export-ca-certs deploy-local-path-storage deploy-argocd \
+        openbao openbao-status openbao-init openbao-unseal openbao-configure openbao-seed
 
 # Standard-Setup
 all: k8s
@@ -19,9 +20,17 @@ help:
 	@echo "  make export-ca-certs            Export CA certificates"
 	@echo "  make deploy-local-path-storage  Deploy local-path StorageClass"
 	@echo "  make deploy-argocd              Install Argo CD"
+	@echo ""
+	@echo "OpenBao (wird von Argo CD in Wave 20 installiert):"
+	@echo "  make openbao                    Warten, init, unseal, configure, seed (alles)"
+	@echo "  make openbao-status             Seal-Status und ClusterSecretStore anzeigen"
+	@echo "  make openbao-init               Einmalig initialisieren, Keys nach gopass"
+	@echo "  make openbao-unseal             Entsperren (z. B. nach vagrant up)"
+	@echo "  make openbao-configure          KV v2, Auth kubernetes, Policies, Role eso"
+	@echo "  make openbao-seed               Werte aus infrastructure/openbao/seed.conf einspielen"
 
 k3s: bootstrap-k3s export-ca-certs deploy-local-path-storage deploy-argocd
-k8s: bootstrap-k8s export-ca-certs deploy-local-path-storage deploy-argocd
+k8s: bootstrap-k8s export-ca-certs deploy-local-path-storage deploy-argocd openbao
 
 bootstrap-k3s:
 	./scripts/k3s/bootstrap.sh
@@ -43,3 +52,29 @@ deploy-argocd:
 	kubectl rollout restart deployment/argocd-server -n argocd
 	kubectl rollout status deployment/argocd-server -n argocd --timeout=180s
 	kubectl rollout status deployment/argocd-repo-server -n argocd --timeout=300s
+
+# ----------------------------------------------------------------
+# OpenBao: Argo CD installiert den Pod (Wave 20), danach bleibt die
+# root-app stehen, bis OpenBao entsperrt ist. Details:
+# infrastructure/openbao/README.md
+# ----------------------------------------------------------------
+OPENBAO := ./scripts/openbao.sh
+
+openbao:
+	$(OPENBAO) all
+
+openbao-status:
+	$(OPENBAO) status
+
+openbao-init:
+	$(OPENBAO) wait
+	$(OPENBAO) init
+
+openbao-unseal:
+	$(OPENBAO) unseal
+
+openbao-configure:
+	$(OPENBAO) configure
+
+openbao-seed:
+	$(OPENBAO) seed
