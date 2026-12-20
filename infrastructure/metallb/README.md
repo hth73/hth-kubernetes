@@ -43,7 +43,7 @@ MetalLB wird vollständig über die App of Apps installiert
 | Application | Sync-Wave | Quelle |
 | ----------- | --------- | ------ |
 | [metallb](../argocd-apps/metallb.yaml) | 0 | Helm-Chart `metallb` `0.16.2` aus `https://metallb.github.io/metallb`, Namespace `metallb-system` |
-| [metallb-config](../argocd-apps/metallb-config.yaml) | 1 | dieses Verzeichnis |
+| [metallb-config](../argocd-apps/metallb-config.yaml) | 10 | dieses Verzeichnis |
 
 Wichtige Details der Applications:
 
@@ -108,5 +108,3 @@ curl -sk -o /dev/null -w '%{http_code}\n' --resolve petclinic.htdom.lan:443:192.
   (Application `metallb-config` nicht synchron) oder die angeforderte IP liegt außerhalb des Pools.
 - Für Dash0 ist das Prometheus-Scraping im Namespace `metallb-system` abgeschaltet
   (siehe [Dash0 README](../dash0/README.md#erkenntnisse-aus-der-einrichtung)).
-- `make platform` in hth-ansible-wks installiert MetalLB zusätzlich per Helm. Wenn Argo CD MetalLB
-  verwaltet, das nicht parallel ausführen.

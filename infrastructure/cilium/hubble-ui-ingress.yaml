@@ -3,8 +3,6 @@ kind: Ingress
 metadata:
   name: hubble-ui
   namespace: kube-system
-  annotations:
-    cert-manager.io/clusterissuer: k8s-sub-ca
 
 spec:
   ingressClassName: traefik
