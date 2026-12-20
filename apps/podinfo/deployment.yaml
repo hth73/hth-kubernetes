@@ -27,7 +27,7 @@ spec:
 
       containers:
         - name: podinfo
-          image: ghcr.io/stefanprodan/podinfo:6.15.0
+          image: docker.io/stefanprodan/podinfo:7.0.0
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false
