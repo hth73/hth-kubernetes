@@ -62,7 +62,7 @@ Die Application `root` synchronisiert alle Application-Manifeste aus
 | ----------- | --------- | -------------- |
 | `metallb` (Helm-Chart `0.16.2`) | 0 | `metallb-system` |
 | `metallb-config` (Pool `lan-pool` `192.168.178.230-239`, L2) | 1 | `metallb-system` |
-| `dashboard` | 2 | `dashboard` |
+| `headlamp` | 2 | `headlamp` |
 | `podinfo` | 2 | `podinfo` |
 | `petclinic` | 2 | `petclinic` |
 | `todo` (AppProject `todo`, Wave 1) | 2 | `todo` |
@@ -256,4 +256,4 @@ kubectl get pods -n argocd
 - [x] GitOps-Test mit einer Manifeständerung erfolgreich durchgeführt
 - [x] Manueller Sync über die Argo-CD-Weboberfläche getestet
 - [x] Installation per Kustomize + Patches (Argo CD `v3.6.7`)
-- [x] App of Apps unter `infrastructure/argocd-apps` (metallb, metallb-config, dashboard, podinfo, petclinic, todo, yelb)
+- [x] App of Apps unter `infrastructure/argocd-apps` (metallb, metallb-config, headlamp, podinfo, petclinic, todo, yelb)

@@ -1,11 +1,11 @@
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: dashboard
-  namespace: dashboard
+  name: headlamp
+  namespace: headlamp
   labels:
-    app.kubernetes.io/name: dashboard
-    app: dashboard
+    app.kubernetes.io/name: headlamp
+    app: headlamp
 
   annotations:
     cert-manager.io/clusterissuer: k8s-sub-ca
@@ -14,16 +14,16 @@ spec:
   ingressClassName: traefik
   tls:
   - hosts:
-    - dashboard.htdom.lan
-    secretName: dashboard-pki-secret
+    - headlamp.htdom.lan
+    secretName: headlamp-pki-secret
   rules:
-  - host: dashboard.htdom.lan
+  - host: headlamp.htdom.lan
     http:
       paths:
       - path: /
         pathType: Prefix
         backend:
           service:
-            name: dashboard
+            name: headlamp
             port:
               name: http

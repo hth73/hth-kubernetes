@@ -1,27 +1,27 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: dashboard
-  namespace: dashboard
+  name: headlamp
+  namespace: headlamp
   labels:
-    app.kubernetes.io/name: dashboard
-    app: dashboard
+    app.kubernetes.io/name: headlamp
+    app: headlamp
 
 spec:
   replicas: 1
 
   selector:
     matchLabels:
-      app: dashboard
+      app: headlamp
 
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: dashboard
-        app: dashboard
+        app.kubernetes.io/name: headlamp
+        app: headlamp
 
     spec:
-      serviceAccountName: dashboard
+      serviceAccountName: headlamp
       nodeSelector:
         node-role.kubernetes.io/worker: "true"
       securityContext:
@@ -45,7 +45,7 @@ spec:
             - "-plugins-dir=/headlamp/plugins"
           env:
             - name: HEADLAMP_CONFIG_SERVICE_NAME
-              value: "dashboard"
+              value: "headlamp"
             - name: HEADLAMP_CONFIG_SERVICE_VERSION
               value: "v0.46.0"
           ports:

@@ -1,11 +1,11 @@
 apiVersion: v1
 kind: Service
 metadata:
-  name: dashboard
-  namespace: dashboard
+  name: headlamp
+  namespace: headlamp
   labels:
-    app.kubernetes.io/name: dashboard
-    app: dashboard
+    app.kubernetes.io/name: headlamp
+    app: headlamp
     
 spec:
   ports:
@@ -14,5 +14,5 @@ spec:
       targetPort: 4466
       protocol: TCP
   selector:
-    app.kubernetes.io/name: dashboard
-    app: dashboard
+    app.kubernetes.io/name: headlamp
+    app: headlamp

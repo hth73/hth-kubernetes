@@ -1,7 +1,7 @@
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: dashboard
+  name: headlamp
   namespace: argocd
   annotations:
     argocd.argoproj.io/sync-wave: "2"
@@ -10,10 +10,10 @@ spec:
   source:
     repoURL: https://github.com/hth73/hth-kubernetes.git
     targetRevision: main
-    path: infrastructure/dashboard
+    path: infrastructure/headlamp
   destination:
     server: https://kubernetes.default.svc
-    namespace: dashboard
+    namespace: headlamp
   syncPolicy:
     automated:
       prune: true

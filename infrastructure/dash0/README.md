@@ -193,7 +193,7 @@ Neue Namespaces (z. B. nach einem neuen Argo-CD-Sync) erfordern einen erneuten L
 | [CoreDNS / node-local-dns](../coredns/README.md) | `node-local-dns` hat Scrape-Annotationen (Port `9253`). CoreDNS wurde per Patch annotiert (Port `9153`), damit seine Metriken in Dash0 ankommen. |
 | [MetalLB](../metallb/README.md) | Prometheus-Scraping in `metallb-system` ist abgeschaltet (siehe Erkenntnisse). |
 | [Traefik](../traefik/README.md) | Go-Anwendung: Logs und Metriken, keine Traces. Die Petclinic-Requests im Trace beginnen erst im Petclinic-Pod. |
-| [Argo CD](../argocd/README.md) | Verwaltet die Apps, aber nicht den Operator. Die `Dash0Monitoring` für Petclinic liegt im App-Verzeichnis, ist aber noch nicht in dessen `kustomization.yaml` eingetragen (siehe Offene Punkte). Dashboards und Check-Rules könnte der Operator per `PersesDashboard`/`PrometheusRule` aus dem Repo nach Dash0 synchronisieren. |
+| [Argo CD](../argocd/README.md) | Verwaltet die Apps, aber nicht den Operator. Die `Dash0Monitoring` für Petclinic liegt im App-Verzeichnis, ist aber noch nicht in dessen `kustomization.yaml` eingetragen (siehe Offene Punkte). headlamps und Check-Rules könnte der Operator per `Persesheadlamp`/`PrometheusRule` aus dem Repo nach Dash0 synchronisieren. |
 | [cert-manager](../cert-manager/README.md) | Die Lasttests gehen gegen `https://petclinic.htdom.lan`; das Zertifikat stammt von der eigenen Sub-CA, darum `curl -k`. |
 | Petclinic | Muss als JVM-Image laufen, nicht als GraalVM Native Image, sonst entstehen keine Traces ([apps/petclinic](../../apps/petclinic/README.md)). |
 
@@ -425,7 +425,7 @@ Der Operator ist die Steuerungsebene, die Collector sind die Datenebene. Verglei
 
 **Eingaben prüfen.** Validierende Webhooks lehnen fehlerhafte Resourcen ab. Mit `kubectl apply --dry-run=server` läuft diese Prüfung, ohne etwas zu speichern.
 
-**Konfiguration nach Dash0 synchronisieren.** Über den API-Endpoint kann der Operator `PersesDashboard`- und `PrometheusRule`-Resourcen als Dashboards und Check-Rules in Dash0 anlegen. Damit lassen sich Dashboards und Alerts per ArgoCD aus dem Repo verwalten.
+**Konfiguration nach Dash0 synchronisieren.** Über den API-Endpoint kann der Operator `Persesheadlamp`- und `PrometheusRule`-Resourcen als headlamps und Check-Rules in Dash0 anlegen. Damit lassen sich headlamps und Alerts per ArgoCD aus dem Repo verwalten.
 
 **Ausfall des Operators.** Die Datenebene läuft weiter. Nur Änderungen greifen nicht mehr, und neue Pods werden möglicherweise nicht instrumentiert.
 
@@ -539,7 +539,7 @@ Empfohlene Reihenfolge für den Einstieg. Direktlinks über das `goto`-Schema vo
 | 2 | Logs Explorer | `/goto/logs` | Filtern nach `k8s.namespace.name`, Patterns-Tab, Spam-Button gegen Lärm |
 | 3 | Metric Explorer | `/goto/metrics/explorer` | Metriknamen finden, Abfragen mit PromQL |
 | 4 | Services und Tracing | `/goto/services/catalog`, `/goto/traces/explorer` | Rate, Fehler, Latenz pro Service, Traces, Sprung zu den Logs |
-| 5 | Dashboards und Check Rules | `/goto/dashboards`, `/goto/alerting/check-rules` | Visualisierung und Alerting |
+| 5 | headlamps und Check Rules | `/goto/headlamps`, `/goto/alerting/check-rules` | Visualisierung und Alerting |
 
 **Resources.** Bester Einstieg, weil hier sofort Daten sind. In der Pod-Detailansicht laufen Kubelet-Metriken, Objekt-Zustände und Logs zusammen.
 
@@ -549,7 +549,7 @@ Empfohlene Reihenfolge für den Einstieg. Direktlinks über das `goto`-Schema vo
 
 **Services und Tracing.** Service-Katalog und Abhängigkeitskarte entstehen aus Trace-Daten. Ohne instrumentierte App bleiben diese Ansichten leer.
 
-**Dashboards und Check Rules.** Erste Check-Rule: steigende `k8s.container.restarts`. Bei einem Alarm zeigt Dash0 die passenden Logs, Spans und Metriken. Dashboards und Regeln lassen sich als Code verwalten (Operator-Synchronisation oder Terraform-Provider).
+**headlamps und Check Rules.** Erste Check-Rule: steigende `k8s.container.restarts`. Bei einem Alarm zeigt Dash0 die passenden Logs, Spans und Metriken. headlamps und Regeln lassen sich als Code verwalten (Operator-Synchronisation oder Terraform-Provider).
 
 In der UI gibt es außerdem Agent0, einen KI-Assistenten, der unter anderem PromQL aus normaler Sprache erzeugt.
 

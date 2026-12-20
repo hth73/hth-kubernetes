@@ -2,7 +2,7 @@
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
-  name: dashboard-cluster-editor
+  name: headlamp-cluster-editor
 rules:
   # Standard-Ressourcen
   - apiGroups: [""]
@@ -89,13 +89,13 @@ rules:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata:
-  name: dashboard-cluster-editor
+  name: headlamp-cluster-editor
 subjects:
   - kind: ServiceAccount
-    name: dashboard
-    namespace: dashboard
+    name: headlamp
+    namespace: headlamp
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
-  name: dashboard-cluster-editor
+  name: headlamp-cluster-editor
  

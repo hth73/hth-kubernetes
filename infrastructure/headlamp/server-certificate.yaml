@@ -1,17 +1,17 @@
 apiVersion: cert-manager.io/v1
 kind: Certificate
 metadata:
-  name: dashboard.htdom.lan
-  namespace: dashboard
+  name: headlamp.htdom.lan
+  namespace: headlamp
   labels:
-    app.kubernetes.io/name: dashboard
-    app: dashboard
+    app.kubernetes.io/name: headlamp
+    app: headlamp
 
 spec:
   dnsNames:
-    - dashboard.htdom.lan
-  commonName: dashboard.htdom.lan
-  secretName: dashboard-pki-secret # server secret
+    - headlamp.htdom.lan
+  commonName: headlamp.htdom.lan
+  secretName: headlamp-pki-secret # server secret
   duration: 2160h                  # 90 days
   renewBefore: 360h                # renewal 15 days before expires
 

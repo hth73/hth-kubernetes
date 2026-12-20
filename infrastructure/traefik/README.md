@@ -195,7 +195,7 @@ make k8s
   └─ Argo CD + root-app
         ├─ Wave 0  metallb                  (Controller + Speaker)
         ├─ Wave 1  metallb-config           lan-pool → Traefik bekommt 192.168.178.230
-        └─ Wave 2  dashboard, podinfo, petclinic (Ingress + Zertifikate)
+        └─ Wave 2  headlamp, podinfo, petclinic (Ingress + Zertifikate)
 ```
 
 Bis MetalLB läuft, bleibt die `EXTERNAL-IP` auf `<pending>`. Das ist erwartet und löst sich, sobald
@@ -241,7 +241,7 @@ Danach `myapp.htdom.lan` im DNS bzw. in `/etc/hosts` auf `192.168.178.230` zeige
 | Host | Ingress | ClusterIssuer |
 | ---- | ------- | ------------- |
 | `argo.htdom.lan` | [infrastructure/argocd/ingress.yaml](../argocd/ingress.yaml) | `k8s-sub-ca` |
-| `dashboard.htdom.lan` | [infrastructure/dashboard/ingress.yaml](../dashboard/ingress.yaml) | `k8s-sub-ca` |
+| `headlamp.htdom.lan` | [infrastructure/headlamp/ingress.yaml](../headlamp/ingress.yaml) | `k8s-sub-ca` |
 | `hubble.htdom.lan` | [infrastructure/cilium/hubble-ui-ingress.yaml](../cilium/hubble-ui-ingress.yaml) | `k8s-sub-ca` |
 | `podinfo.htdom.lan` | [apps/podinfo/ingress.yaml](../../apps/podinfo/ingress.yaml) | `k8s-sub-ca` |
 | `petclinic.htdom.lan` | [apps/petclinic/ingress.yaml](../../apps/petclinic/ingress.yaml) | `k8s-sub-ca` |
@@ -252,7 +252,7 @@ Danach `myapp.htdom.lan` im DNS bzw. in `/etc/hosts` auf `192.168.178.230` zeige
 Beispiel `/etc/hosts` auf dem Client:
 
 ```text
-192.168.178.230 argo.htdom.lan dashboard.htdom.lan hubble.htdom.lan podinfo.htdom.lan petclinic.htdom.lan
+192.168.178.230 argo.htdom.lan headlamp.htdom.lan hubble.htdom.lan podinfo.htdom.lan petclinic.htdom.lan
 ```
 
 ## Prüfen und Fehlersuche
