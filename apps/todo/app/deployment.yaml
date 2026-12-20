@@ -24,9 +24,6 @@ spec:
         environment: dev
     spec:
       serviceAccountName: todo-app
-      # Images liegen im privaten Docker-Hub-Repo hellemon/docker-repo
-      imagePullSecrets:
-        - name: dockerhub-pull-secret
 
       nodeSelector:
         node-role.kubernetes.io/worker: "true"

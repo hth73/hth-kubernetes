@@ -3,9 +3,6 @@ kind: Application
 metadata:
   name: metallb
   namespace: argocd
-  finalizers:
-    - resources-finalizer.argocd.argoproj.io
-    - resources-finalizer.argocd.argoproj.io/background
   annotations:
     argocd.argoproj.io/sync-wave: "0"
 spec:

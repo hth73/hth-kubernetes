@@ -17,7 +17,7 @@
 | Betriebssystem     | Flatcar Container Linux `4757.2.6`                        |
 | Cluster-Management | KubeOne `v1.15.2`                                         |
 | Kubernetes         | `v1.37.4`                                                 |
-| Container Runtime  | containerd `2.2.5`                                        |
+| Container Runtime  | containerd `2.3.5`                                        |
 | CNI                | Cilium `1.20.6` (Helm-Release über KubeOne)               |
 | kube-proxy         | nicht installiert, Cilium `kubeProxyReplacement: true`    |
 | Routing            | Native Routing, `autoDirectNodeRoutes: true`              |
@@ -300,7 +300,7 @@ Alle Befehle im **Repository-Root** `hth-ansible-wks/` ausführen.
 | Target           | Inhalt                                                    |
 | ---------------- | --------------------------------------------------------- |
 | `make bootstrap` | `kubeone apply`: Kubernetes, Cilium, Worker-Join          |
-| `make platform`  | cert-manager, MetalLB, Configs, Traefik (Helm + kubectl)  |
+| `make platform`  | cert-manager, Configs, Traefik (Helm + kubectl)  |
 | `make verify`    | Nodes, CoreDNS, Cilium, IP-Pools, Pods                    |
 | `make cluster`   | `bootstrap` + `platform` + `verify`                       |
 
@@ -341,7 +341,7 @@ export KUBECONFIG=$PWD/inventory/kubeone/kubernetes-kubeconfig
 Versionen der Plattform-Charts lassen sich überschreiben:
 
 ```bash
-make platform CERT_MANAGER_VERSION=v1.21.3 METALLB_VERSION=0.16.2 TRAEFIK_VERSION=42.4.0
+make platform CERT_MANAGER_VERSION=v1.22.0 TRAEFIK_VERSION=42.4.0
 ```
 
 ### 7.1 Plattform und GitOps (hth-kubernetes)
@@ -451,5 +451,3 @@ KubeOne-Upgrade prüfen, ob das Verhalten behoben ist.
 - [ ] Funktionstests: Pod-zu-Pod über Nodes, DNS, ClusterIP-Service, WireGuard-Peers,
       LoadBalancer-IP über MetalLB, Ingress über Traefik
 - [ ] Makefile um `up`, `destroy`, `preflight` erweitern, sobald alle Komponenten stabil laufen
-- [ ] `make platform` (hth-ansible-wks) mit dem Argo-CD-Weg abgleichen: MetalLB wird doppelt verwaltet,
-      cert-manager-Version weicht ab (`v1.21.3` im Makefile, `v1.22.0` in `scripts/k8s/bootstrap.sh`)

@@ -24,7 +24,7 @@ metadata:
   namespace: argocd
   finalizers:
     - resources-finalizer.argocd.argoproj.io
-    - resources-finalizer.argocd.argoproj.io/background
+    # - resources-finalizer.argocd.argoproj.io/background
   annotations:
     argocd.argoproj.io/sync-wave: "2"
 spec:
