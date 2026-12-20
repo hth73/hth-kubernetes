@@ -172,12 +172,16 @@ Traefik ist damit auf drei Wegen erreichbar:
 
 ## Installation
 
-Traefik wird im Bootstrap per Helm installiert (nicht über Argo CD):
+Traefik wird vor Argo CD per Helm installiert (nicht über Argo CD):
 
-| Variante | Skript | Values |
+| Variante | Aufruf | Values |
 | -------- | ------ | ------ |
+| KubeOne | `make platform` (Teil von `make cluster`, läuft im Makefile von hth-ansible-wks), Chart-Version aus [versions.env](../../versions.env) | `inventory/kubeone/helm/values/traefik.yaml` (hth-ansible-wks) |
 | K3s | [scripts/k3s/bootstrap.sh](../../scripts/k3s/bootstrap.sh) | [values.yaml](values.yaml) |
-| kubeadm / KubeOne | [scripts/k8s/bootstrap.sh](../../scripts/k8s/bootstrap.sh) (`make k8s`) | [values.yaml](values.yaml) |
+| kubeadm | [scripts/k8s/bootstrap.sh](../../scripts/k8s/bootstrap.sh) (`make k8s`) | [values.yaml](values.yaml) |
+
+Beide Values-Dateien sind inhaltlich gleich (LoadBalancer mit fester IP, hostPort, NodePort).
+Bei Änderungen beide anpassen.
 
 ```bash
 helm upgrade --install traefik traefik/traefik \
@@ -189,13 +193,14 @@ kubectl rollout status deployment/traefik -n traefik
 Reihenfolge im Zusammenspiel:
 
 ```text
-make k8s
-  ├─ cert-manager + Root-CA/Sub-CA          (Zertifikate können ausgestellt werden)
-  ├─ Traefik (Service type LoadBalancer)    EXTERNAL-IP zunächst <pending>
+make cluster
+  ├─ make platform: cert-manager + Root-CA/Sub-CA   (Zertifikate können ausgestellt werden)
+  ├─ make platform: Traefik (type LoadBalancer)     EXTERNAL-IP zunächst <pending>
   └─ Argo CD + root-app
-        ├─ Wave 0  metallb                  (Controller + Speaker)
-        ├─ Wave 1  metallb-config           lan-pool → Traefik bekommt 192.168.178.230
-        └─ Wave 2  headlamp, podinfo, petclinic (Ingress + Zertifikate)
+        ├─ Wave 0   metallb                  (Controller + Speaker)
+        ├─ Wave 10  metallb-config           lan-pool → Traefik bekommt 192.168.178.230
+        ├─ Wave 20  openbao                  bao.htdom.lan, wartet auf make openbao
+        └─ Wave 50+ headlamp, Apps           (Ingress + Zertifikate)
 ```
 
 Bis MetalLB läuft, bleibt die `EXTERNAL-IP` auf `<pending>`. Das ist erwartet und löst sich, sobald
@@ -293,6 +298,5 @@ kubectl logs -n traefik -l app.kubernetes.io/name=traefik --tail=100
   `ports.web.redirections` in [values.yaml](values.yaml).
 - Für Argo CD ist `server.insecure: "true"` gesetzt, weil TLS an Traefik endet
   ([Argo CD](../argocd/README.md)).
-- `make platform` in hth-ansible-wks installiert Traefik mit eigenen Values
-  (`inventory/kubeone/helm/values/traefik.yaml`, Service-Typ `NodePort`). Für den Betrieb mit MetalLB
-  gilt die [values.yaml](values.yaml) in diesem Verzeichnis.
+- Die Values für KubeOne (`inventory/kubeone/helm/values/traefik.yaml` in hth-ansible-wks) und die
+  [values.yaml](values.yaml) hier sind gleich und müssen bei Änderungen gemeinsam gepflegt werden.

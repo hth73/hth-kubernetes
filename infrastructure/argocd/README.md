@@ -61,12 +61,19 @@ Die Application `root` synchronisiert alle Application-Manifeste aus
 | Application | Sync-Wave | Ziel-Namespace |
 | ----------- | --------- | -------------- |
 | `metallb` (Helm-Chart `0.16.2`) | 0 | `metallb-system` |
-| `metallb-config` (Pool `lan-pool` `192.168.178.230-239`, L2) | 1 | `metallb-system` |
-| `headlamp` | 2 | `headlamp` |
-| `podinfo` | 2 | `podinfo` |
-| `petclinic` | 2 | `petclinic` |
-| `todo` (AppProject `todo`, Wave 1) | 2 | `todo` |
-| `yelb` (AppProject `yelb`, Wave 1) | 2 | `yelb` |
+| `metallb-config` (Pool `lan-pool` `192.168.178.230-239`, L2) | 10 | `metallb-system` |
+| `openbao` (Helm-Chart `0.30.9`) | 20 | `openbao` |
+| `external-secrets` (Helm-Chart `3.0.0`) | 30 | `external-secrets` |
+| `external-secrets-config` (ClusterSecretStore `openbao`) | 40 | `external-secrets` |
+| `headlamp` | 50 | `headlamp` |
+| `podinfo` | 60 | `podinfo` |
+| `petclinic` | 60 | `petclinic` |
+| `yelb` (AppProject `yelb`, Wave 55) | 60 | `yelb` |
+| `todo` (AppProject `todo`, Wave 55), zurzeit `.disabled` | 60 | `todo` |
+
+Argo CD wartet an jeder Wave, bis alle Applications healthy sind. Dafür sorgt der Health-Check für
+`argoproj.io/Application` in [argocd-patch.yaml](argocd-patch.yaml). An Wave 20 bleibt die root-app
+stehen, bis OpenBao entsperrt ist (`make openbao`, siehe [OpenBao](../openbao/README.md)).
 
 Neue Anwendung: Application-Datei unter `infrastructure/argocd-apps/` anlegen, committen, pushen.
 

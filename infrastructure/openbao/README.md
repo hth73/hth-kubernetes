@@ -79,7 +79,7 @@ gopass (Laptop)          make openbao-seed          OpenBao (secret/...)
 
 ```text
 hth-ansible-wks   Packer → Vagrant → KubeOne (Kubernetes + Cilium) → cert-manager, Traefik
-hth-kubernetes    make k8s: export-ca-certs → local-path-storage → Argo CD + root-app → make openbao
+hth-kubernetes    make cluster: ... → export-ca-certs → local-path → hubble → Argo CD + root-app → make openbao
 Argo CD           root-app rollt die Applications Wave für Wave aus:
 ```
 
@@ -98,7 +98,7 @@ Dass Argo CD an einer Wave wirklich wartet, liegt am eigenen Health-Check für `
 Ohne ihn gilt jede Child-Application sofort als healthy, und alle Waves würden direkt nacheinander angelegt.
 
 Der Readiness-Check des OpenBao-Pods ruft `bao status` auf. Solange OpenBao versiegelt ist, ist der
-Pod `0/1`, die Application `openbao` ist `Progressing`, und die root-app wartet. `make k8s` ruft am
+Pod `0/1`, die Application `openbao` ist `Progressing`, und die root-app wartet. `make cluster` ruft am
 Ende `make openbao` auf. Das Skript wartet, bis der Pod existiert, und entsperrt ihn. Danach läuft der
 Rest von selbst weiter.
 
@@ -133,7 +133,7 @@ Das reicht für einen frisch gebauten Cluster. Einzelschritte:
 
 | Target | Was passiert | Wann |
 | ------ | ------------ | ---- |
-| `make openbao` | `wait` + `init` + `unseal` + `configure` + `seed` | Neuaufbau, läuft automatisch am Ende von `make k8s` |
+| `make openbao` | `wait` + `init` + `unseal` + `configure` + `seed` | Neuaufbau, läuft automatisch am Ende von `make cluster` |
 | `make openbao-status` | Seal-Status und Zustand des ClusterSecretStore | jederzeit |
 | `make openbao-init` | warten, dann einmalig initialisieren | Neuaufbau |
 | `make openbao-unseal` | entsperren mit 3 Keys aus gopass | nach jedem Neustart des Pods, z. B. `vagrant halt` / `vagrant up` |
@@ -360,7 +360,7 @@ yelb-Projekt (`yelb-appserver/modules/restaurantsdbread.rb`). Mehr zu
 | Situation | Was tun |
 | --------- | ------- |
 | Cluster gestoppt und wieder gestartet (`vagrant halt` / `vagrant up`) | `make openbao-unseal`. Die Daten liegen auf dem PVC, kein neues `init`. |
-| Cluster komplett neu gebaut (`vagrant destroy`) | `make k8s` bzw. `make openbao`: neuer Tresor, neue Keys in gopass, Werte aus gopass eingespielt |
+| Cluster komplett neu gebaut (`vagrant destroy`) | `make cluster` bzw. `make openbao`: neuer Tresor, neue Keys in gopass, Werte aus gopass eingespielt |
 | Wert in gopass geändert | `make openbao-seed`, dann ESO sofort abgleichen lassen (siehe unten) |
 | Neue Policy oder geänderte Role | Datei unter `policies/` bzw. Skript anpassen, `make openbao-configure` |
 | Chart-Update | `targetRevision` in [openbao.yaml](../argocd-apps/openbao.yaml) erhöhen. Das StatefulSet nutzt `updateStrategyType: OnDelete`: Den Pod danach selbst löschen und neu entsperren. |
