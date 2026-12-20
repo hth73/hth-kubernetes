@@ -23,15 +23,18 @@
 | Routing            | Native Routing, `autoDirectNodeRoutes: true`              |
 | Verschlüsselung    | WireGuard (Pod-zu-Pod)                                    |
 | IPAM               | Cilium `multi-pool`, festes `/24` pro Node                |
-| Hubble             | deaktiviert                                               |
+| Hubble             | Relay + UI, `https://hubble.htdom.lan`                    |
 | Pod-Netz           | `172.20.0.0/16`                                           |
 | Service-Netz       | `10.96.0.0/12`                                            |
 | Node-Netz          | Bridged LAN `192.168.178.0/24`, Interface `enp0s8`        |
 | NAT-Interface      | `enp0s3` (Vagrant-Standard, Egress-Masquerading)          |
-| cert-manager       | Root-CA + Sub-CA als ClusterIssuer, im Bootstrap          |
+| cert-manager       | `v1.22.0`, Root-CA + Sub-CA als ClusterIssuer             |
 | MetalLB            | `0.16.2` über Argo CD, L2, Pool `lan-pool` `.230-.239`    |
 | Ingress            | Traefik, `LoadBalancer` auf `192.168.178.230`             |
 | GitOps             | Argo CD `v3.6.7` (Kustomize + Patches), App of Apps       |
+| Secrets            | OpenBao + External Secrets Operator, Quelle gopass        |
+
+Alle Versionen vor Argo CD werden in [versions.env](versions.env) gepflegt.
 
 ### Nodes
 
@@ -67,23 +70,24 @@ hth-ansible-wks/
         │   ├── cert-manager.yaml
         │   └── traefik.yaml
         └── configs/                  # Manifeste nach den Charts
-            ├── cert-manager/         # Root-CA, Sub-CA, ClusterIssuer
-            └── metallb/              # IPAddressPool, L2Advertisement
+            └── cert-manager/         # Root-CA, Sub-CA, ClusterIssuer
 ```
 
 ## 3. Ablauf im Überblick
 
 ```text
+--- hth-ansible-wks ---
 1. Packer        Flatcar-Image bauen          -> packer/flatcar/flatcar-base.box
 2. Vagrant       3 VMs erzeugen               -> 192.168.178.210/213/214
-3. make bootstrap  KubeOne: Kubernetes + Cilium -> Master init, Cilium, Worker-Join
-4. make verify     Cluster pruefen
 --- hth-kubernetes ---
-5. make k8s        Bootstrap: cert-manager, Traefik, Argo CD (root-app)
-6. Argo CD         App of Apps: MetalLB, MetalLB-Config, Dashboard, podinfo, petclinic
+3. make cluster  versions -> kubeone -> platform -> export-ca-certs -> local-path
+                 -> hubble -> Argo CD + root-app -> openbao
+4. Argo CD       App of Apps: MetalLB, OpenBao, External Secrets, Headlamp, Apps
 ```
 
-Schritte 5 und 6 sind in Abschnitt [7.1](#71-plattform-und-gitops-hth-kubernetes) beschrieben.
+`make cluster` ruft für KubeOne und Plattform das Makefile in hth-ansible-wks auf (Abschnitt
+[7](#7-cluster-aufbauen-makefile)), danach übernimmt hth-kubernetes (Abschnitt
+[7.1](#71-plattform-und-gitops-hth-kubernetes)).
 
 ## 4. Flatcar-Image mit Packer bauen
 
@@ -290,17 +294,34 @@ encryption:
 ipam:
   mode: multi-pool
 hubble:
-  enabled: false
+  enabled: true
+  relay:
+    enabled: true
+  ui:
+    enabled: true
 ```
 
 ## 7. Cluster aufbauen (Makefile)
 
-Alle Befehle im **Repository-Root** `hth-ansible-wks/` ausführen.
+Der normale Weg ist **ein Aufruf in hth-kubernetes**:
+
+```bash
+ssh-add secrets/ssh/id_ed25519      # in hth-ansible-wks
+cd ../hth-kubernetes
+make cluster
+```
+
+`make cluster` liest die Versionen aus [versions.env](versions.env), trägt sie mit `make versions`
+in `inventory/kubeone/kubeone.yaml` ein und ruft für KubeOne und Plattform die Targets unten im
+Makefile von hth-ansible-wks auf. Die Targets lassen sich dort auch direkt verwenden, die Versionen
+kommen dann ebenfalls aus `../hth-kubernetes/versions.env` (falls das Repo daneben liegt).
+
+Targets im **Repository-Root** `hth-ansible-wks/`:
 
 | Target           | Inhalt                                                    |
 | ---------------- | --------------------------------------------------------- |
-| `make bootstrap` | `kubeone apply`: Kubernetes, Cilium, Worker-Join          |
-| `make platform`  | cert-manager, Configs, Traefik (Helm + kubectl)  |
+| `make bootstrap` | `kubeone apply`: Kubernetes, Cilium (+ Hubble), Worker-Join |
+| `make platform`  | cert-manager + Root-/Sub-CA, Traefik (`LoadBalancer`)     |
 | `make verify`    | Nodes, CoreDNS, Cilium, IP-Pools, Pods                    |
 | `make cluster`   | `bootstrap` + `platform` + `verify`                       |
 
@@ -338,39 +359,39 @@ Kubeconfig für eigene Befehle:
 export KUBECONFIG=$PWD/inventory/kubeone/kubernetes-kubeconfig
 ```
 
-Versionen der Plattform-Charts lassen sich überschreiben:
+Versionen der Plattform-Charts kommen aus `versions.env` und lassen sich für einen Test überschreiben:
 
 ```bash
-make platform CERT_MANAGER_VERSION=v1.22.0 TRAEFIK_VERSION=42.4.0
+make platform CERT_MANAGER_VERSION=v1.22.0 TRAEFIK_VERSION=43.3.1
 ```
 
 ### 7.1 Plattform und GitOps (hth-kubernetes)
 
-Nach `make bootstrap` (und `make verify`) übernimmt das Repository
-[hth-kubernetes](README.md) Plattform und Anwendungen:
+Nach KubeOne und Plattform macht `make cluster` in [hth-kubernetes](README.md) weiter:
 
-```bash
-cd ../hth-kubernetes
-make k8s
-```
+| Schritt | Inhalt |
+| ------- | ------ |
+| `make kubeconfig` | KubeOne-Kubeconfig nach `~/.kube/config` kopieren (überschreibt die Datei) |
+| `make export-ca-certs` | Root-/Sub-CA exportieren und im lokalen Trust-Store installieren |
+| `make deploy-local-path-storage` | Default-StorageClass `local-path` |
+| `make hubble` | Ingress + Zertifikat für `https://hubble.htdom.lan` |
+| `make deploy-argocd` | Argo CD `v3.6.7` per Kustomize inklusive `root-app` |
+| `make openbao` | OpenBao initialisieren, entsperren, konfigurieren, Werte aus gopass |
 
-`make k8s` führt [scripts/k8s/bootstrap.sh](scripts/k8s/bootstrap.sh) aus (cert-manager mit
-Root-CA/Sub-CA, Traefik, Hubble-Ingress), exportiert die CA-Zertifikate, legt
-`local-path-storage` an und installiert Argo CD `v3.6.7` per Kustomize inklusive `root-app`.
-Die App of Apps unter [infrastructure/argocd-apps](infrastructure/argocd-apps/) synchronisiert danach:
+Die App of Apps unter [infrastructure/argocd-apps](infrastructure/argocd-apps/) synchronisiert danach
+Wave für Wave:
 
 | Application | Sync-Wave | Inhalt |
 | ----------- | --------- | ------ |
 | `metallb` | 0 | Helm-Chart `0.16.2` |
-| `metallb-config` | 1 | IPAddressPool `lan-pool` `192.168.178.230-192.168.178.239`, L2Advertisement |
-| `dashboard`, `podinfo`, `petclinic` | 2 | Anwendungen |
+| `metallb-config` | 10 | IPAddressPool `lan-pool` `192.168.178.230-192.168.178.239`, L2Advertisement |
+| `openbao` | 20 | Secrets für den Cluster, wartet auf `make openbao` |
+| `external-secrets`, `external-secrets-config` | 30, 40 | ESO + ClusterSecretStore `openbao` |
+| `headlamp` | 50 | Dashboard |
+| `podinfo`, `petclinic`, `yelb` | 60 | Anwendungen |
 
-Traefik erhält per Annotation `metallb.io/loadBalancerIPs` die feste IP `192.168.178.230`
-([infrastructure/traefik/values.yaml](infrastructure/traefik/values.yaml)).
-Siehe auch [Argo CD README](infrastructure/argocd/README.md).
-
-> `make platform` in hth-ansible-wks installiert cert-manager, MetalLB und Traefik ebenfalls per Helm.
-> Wird MetalLB über Argo CD verwaltet, `make platform` nicht zusätzlich ausführen (siehe Offene Punkte).
+Traefik erhält per Annotation `metallb.io/loadBalancerIPs` die feste IP `192.168.178.230`.
+Siehe auch [Argo CD README](infrastructure/argocd/README.md) und [OpenBao README](infrastructure/openbao/README.md).
 
 ## 8. Zustand prüfen
 
@@ -441,12 +462,12 @@ KubeOne-Upgrade prüfen, ob das Verhalten behoben ist.
 - `cilium` und `cilium-node-ipam` gehören KubeOne: Änderungen in
   `kubeone.yaml` bzw. `helm/` vornehmen und `make bootstrap` ausführen,
   nicht `helm upgrade` von Hand.
-- `cert-manager` und `traefik` kommen aus dem Bootstrap in hth-kubernetes (`make k8s`),
-  `metallb` und die Anwendungen verwaltet Argo CD.
+- `cert-manager` und `traefik` installiert `make platform` (Helm),
+  `metallb`, `openbao`, `external-secrets` und die Anwendungen verwaltet Argo CD.
 
 ## 10. Offene Punkte
 
-- [ ] Hubble (Relay + UI) wieder aktivieren (`hubble.enabled` in `helm/values/cilium.yaml`)
+- [x] Hubble (Relay + UI) aktiviert (`hubble.*` in `helm/values/cilium.yaml`, Ingress über `make hubble`)
 - [ ] `vagrant/flatcar/check_flatcar_cluster.sh` erwartet noch das alte Host-Only-Netz `192.168.56.0/24`
 - [ ] Funktionstests: Pod-zu-Pod über Nodes, DNS, ClusterIP-Service, WireGuard-Peers,
       LoadBalancer-IP über MetalLB, Ingress über Traefik

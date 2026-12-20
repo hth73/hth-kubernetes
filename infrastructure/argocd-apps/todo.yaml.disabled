@@ -4,7 +4,7 @@ metadata:
   name: todo
   namespace: argocd
   annotations:
-    argocd.argoproj.io/sync-wave: "1"
+    argocd.argoproj.io/sync-wave: "55"
 spec:
   description: Todo List Demo Application
   sourceRepos:
@@ -26,7 +26,7 @@ metadata:
     - resources-finalizer.argocd.argoproj.io
     # - resources-finalizer.argocd.argoproj.io/background
   annotations:
-    argocd.argoproj.io/sync-wave: "2"
+    argocd.argoproj.io/sync-wave: "60"
 spec:
   project: todo
   source:

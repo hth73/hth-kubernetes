@@ -45,7 +45,7 @@ Ergänzend: [hth-coreos](https://github.com/hth73/hth-coreos) (Fedora CoreOS).
 | **K3s** | Fedora CoreOS | Packer, Vagrant, `make k3s` | [README_k3s.md](README_k3s.md) |
 | **kubeadm** (from scratch, manuell) | Fedora CoreOS | Packer, Vagrant, Handarbeit, `make k8s` | [README_k8s_kubeadm.md](README_k8s_kubeadm.md) |
 | **Kubespray** | Fedora CoreOS | Ansible (Submodul `kubespray/upstream`) | [README_k8s_kubespray.md](README_k8s_kubespray.md) |
-| **KubeOne** (aktuelle Hauptvariante) | Flatcar Container Linux | Packer, Vagrant, KubeOne (`make bootstrap` in hth-ansible-wks) | [README_k8s_kubeone.md](README_k8s_kubeone.md) |
+| **KubeOne** (aktuelle Hauptvariante) | Flatcar Container Linux | Packer, Vagrant, `make cluster` (KubeOne bis Argo CD) | [README_k8s_kubeone.md](README_k8s_kubeone.md) |
 
 Kurzcharakteristik:
 
@@ -61,36 +61,51 @@ Images und VMs zu allen Varianten in hth-ansible-wks:
 
 ## Aktueller Stand (KubeOne-Cluster)
 
+Alle Versionen vor Argo CD stehen zentral in [versions.env](versions.env) (siehe [Ablauf](#ablauf-vom-image-bis-zur-app)).
+
 | Komponente | Version / Wert |
 | ---------- | -------------- |
 | Betriebssystem | Flatcar Container Linux `4757.2.6` |
 | Cluster-Management | KubeOne `v1.15.2` |
 | Kubernetes | `v1.37.4` |
-| CNI | Cilium `1.20.6` (Native Routing, WireGuard, kein kube-proxy) |
+| CNI | Cilium `1.20.6` (Native Routing, WireGuard, kein kube-proxy), Hubble UI unter `https://hubble.htdom.lan` |
 | GitOps | Argo CD `v3.6.7` (Kustomize + Patches) |
 | LoadBalancer | MetalLB `0.16.2`, L2-Modus, Pool `lan-pool` `192.168.178.230-192.168.178.239` |
 | Ingress | Traefik als `LoadBalancer` auf `192.168.178.230` |
-| Zertifikate | cert-manager (Root-CA + Sub-CA als ClusterIssuer), installiert im Bootstrap |
+| Zertifikate | cert-manager `v1.22.0` (Root-CA + Sub-CA als ClusterIssuer), `make platform` |
+| Secrets | OpenBao `2.7.4` (Chart `0.30.9`, pro Cluster) + External Secrets Operator `3.0.0`, Quelle der Werte: gopass |
 
 Details zu Nodes, Netzen und Cilium-IPAM: [README_k8s_kubeone.md](README_k8s_kubeone.md#1-architektur-und-versionsstand).
 
 ## Ablauf: vom Image bis zur App
 
 ```text
-hth-ansible-wks
-  1. Packer           Flatcar-Image bauen               packer/flatcar
-  2. Vagrant          3 VMs erzeugen                    vagrant/flatcar
-  3. make bootstrap   KubeOne: Kubernetes + Cilium      inventory/kubeone
+hth-ansible-wks (von Hand)
+  1. Packer           Flatcar-Image bauen                    packer/flatcar
+  2. Vagrant          3 VMs erzeugen                         vagrant/flatcar
 
-hth-kubernetes
-  4. make k8s         Bootstrap: cert-manager, Traefik, Hubble-Ingress,
-                      local-path-storage, Argo CD (inkl. root-app)
-  5. Argo CD          App of Apps synchronisiert MetalLB, MetalLB-Config,
-                      Headlamp, podinfo, petclinic, todo, yelb
+hth-kubernetes: make cluster (ein Aufruf, Versionen aus versions.env)
+  3. versions         versions.env -> kubeone.yaml, Kustomizations
+  4. check-tools      kubeone- und bao-CLI passen zu versions.env
+  5. kubeone          KubeOne: Kubernetes, Cilium, Hubble    (Makefile hth-ansible-wks)
+  6. kubeconfig       KubeOne-Kubeconfig -> ~/.kube/config
+  7. platform         cert-manager + Root-/Sub-CA, Traefik   (Makefile hth-ansible-wks)
+  8. export-ca-certs  CA-Zertifikate exportieren und lokal vertrauen
+  9. local-path       Default-StorageClass
+ 10. hubble           Ingress + Zertifikat hubble.htdom.lan
+ 11. deploy-argocd    Argo CD + root-app, ab hier übernimmt Argo CD:
+                      MetalLB, MetalLB-Config, OpenBao (hält an, bis entsperrt)
+ 12. openbao          OpenBao init, unseal, configure, Werte aus gopass
+                      -> Argo CD macht weiter: External Secrets, Headlamp, Apps
 ```
 
-Die verfügbaren Targets zeigt `make help` im jeweiligen Repository.
-Siehe [Makefile](Makefile) und [scripts/](scripts/).
+Jeder Schritt lässt sich auch einzeln aufrufen (`make help`). Siehe [Makefile](Makefile) und [scripts/](scripts/).
+
+**Versionen pflegen:** [versions.env](versions.env) ist die eine Datei für alles vor Argo CD
+(KubeOne, Kubernetes, Cilium, cert-manager, Traefik, local-path, Argo CD, OpenBao-CLI). Dateien, die
+keine Variablen lesen können (`kubeone.yaml`, die Kustomizations von Argo CD und local-path), schreibt
+`make versions` passend um; danach in beiden Repos `git diff` prüfen und committen. Versionen der
+Argo-CD-Applications stehen als `targetRevision` in `infrastructure/argocd-apps/`, weil Argo CD nur Git liest.
 
 ## GitOps mit Argo CD (App of Apps)
 
@@ -102,12 +117,20 @@ Die [root-app.yaml](infrastructure/argocd/root-app.yaml) zeigt auf
 | Application | Sync-Wave | Quelle |
 | ----------- | --------- | ------ |
 | [metallb](infrastructure/argocd-apps/metallb.yaml) | 0 | Helm-Chart `metallb` `0.16.2` |
-| [metallb-config](infrastructure/argocd-apps/metallb-config.yaml) | 1 | [infrastructure/metallb](infrastructure/metallb/) (IPAddressPool `lan-pool`, L2Advertisement) |
-| [headlamp](infrastructure/argocd-apps/headlamp.yaml) | 2 | [infrastructure/headlamp](infrastructure/headlamp/) |
-| [podinfo](infrastructure/argocd-apps/podinfo.yaml) | 2 | [apps/podinfo](apps/podinfo/) |
-| [petclinic](infrastructure/argocd-apps/petclinic.yaml) | 2 | [apps/petclinic](apps/petclinic/) |
-| [todo](infrastructure/argocd-apps/todo.yaml) | 2 | [apps/todo](apps/todo/), eigenes AppProject `todo` |
-| [yelb](infrastructure/argocd-apps/yelb.yaml) | 2 | [apps/yelb](apps/yelb/), eigenes AppProject `yelb` |
+| [metallb-config](infrastructure/argocd-apps/metallb-config.yaml) | 10 | [infrastructure/metallb](infrastructure/metallb/) (IPAddressPool `lan-pool`, L2Advertisement) |
+| [openbao](infrastructure/argocd-apps/openbao.yaml) | 20 | Helm-Chart `openbao` `0.30.9`, Values aus [infrastructure/openbao](infrastructure/openbao/) |
+| [external-secrets](infrastructure/argocd-apps/external-secrets.yaml) | 30 | Helm-Chart `external-secrets` `3.0.0` |
+| [external-secrets-config](infrastructure/argocd-apps/external-secrets-config.yaml) | 40 | [infrastructure/external-secrets/config](infrastructure/external-secrets/config/) (ClusterSecretStore `openbao`) |
+| [headlamp](infrastructure/argocd-apps/headlamp.yaml) | 50 | [infrastructure/headlamp](infrastructure/headlamp/) |
+| [podinfo](infrastructure/argocd-apps/podinfo.yaml) | 60 | [apps/podinfo](apps/podinfo/) |
+| [petclinic](infrastructure/argocd-apps/petclinic.yaml) | 60 | [apps/petclinic](apps/petclinic/) |
+| [yelb](infrastructure/argocd-apps/yelb.yaml) | 55 / 60 | [apps/yelb](apps/yelb/), eigenes AppProject `yelb` (Wave 55) |
+| [todo](infrastructure/argocd-apps/todo.yaml.disabled) | 55 / 60 | [apps/todo](apps/todo/), eigenes AppProject `todo`; zurzeit abgeschaltet (`.disabled`) |
+
+Argo CD arbeitet die Waves nacheinander ab und wartet, bis alle Applications einer Wave healthy
+sind. Dafür sorgt der eigene Health-Check für `Application` in
+[argocd-patch.yaml](infrastructure/argocd/argocd-patch.yaml). Eine Datei mit anderer Endung als
+`.yaml`/`.yml`/`.json` (z. B. `.disabled`) ignoriert die root-app; so lässt sich eine App abschalten.
 
 Eine neue Anwendung kommt in den Cluster, indem eine weitere Application-Datei unter
 `infrastructure/argocd-apps/` committet wird. Details: [Argo CD README](infrastructure/argocd/README.md).
@@ -120,10 +143,12 @@ Eine neue Anwendung kommt in den Cluster, indem eine weitere Application-Datei u
 | Komponente | Verzeichnis | Installiert über | Doku |
 | ---------- | ----------- | ---------------- | ---- |
 | Argo CD | [infrastructure/argocd](infrastructure/argocd/) | `make deploy-argocd` | [README](infrastructure/argocd/README.md) |
-| cert-manager | [infrastructure/cert-manager](infrastructure/cert-manager/) | Bootstrap (`scripts/*/bootstrap.sh`) | [README](infrastructure/cert-manager/README.md) |
-| Traefik | [infrastructure/traefik](infrastructure/traefik/) | Bootstrap (Helm, `values.yaml`) | [README](infrastructure/traefik/README.md) |
+| cert-manager | [infrastructure/cert-manager](infrastructure/cert-manager/) | KubeOne: `make platform`; K3s/kubeadm: `scripts/*/bootstrap.sh` | [README](infrastructure/cert-manager/README.md) |
+| Traefik | [infrastructure/traefik](infrastructure/traefik/) | KubeOne: `make platform`; K3s/kubeadm: `scripts/*/bootstrap.sh` | [README](infrastructure/traefik/README.md) |
 | MetalLB | [infrastructure/metallb](infrastructure/metallb/) | Argo CD | [README](infrastructure/metallb/README.md) |
-| Cilium (Hubble-Ingress) | [infrastructure/cilium](infrastructure/cilium/) | KubeOne bzw. Bootstrap | [README](infrastructure/cilium/README.md) |
+| OpenBao | [infrastructure/openbao](infrastructure/openbao/) | Argo CD + `make openbao` (init, unseal, Konfiguration) | [README](infrastructure/openbao/README.md) |
+| External Secrets Operator | [infrastructure/external-secrets](infrastructure/external-secrets/) | Argo CD | [README](infrastructure/external-secrets/README.md) |
+| Cilium (Hubble-Ingress) | [infrastructure/cilium](infrastructure/cilium/) | KubeOne, Ingress mit `make hubble` | [README](infrastructure/cilium/README.md) |
 | Headlamp | [infrastructure/headlamp](infrastructure/headlamp/) | Argo CD | [README](infrastructure/headlamp/README.md) |
 | local-path-storage | [infrastructure/local-path-storage](infrastructure/local-path-storage/) | `make deploy-local-path-storage` | [README](infrastructure/local-path-storage/README.md) |
 | TrueNAS iSCSI Storage | [infrastructure/iscsi-storage](infrastructure/iscsi-storage/) | manuell | [README](infrastructure/iscsi-storage/README.md) |
@@ -163,8 +188,9 @@ hth-kubernetes/
 ├── README_k8s_kubeadm.md         # Variante kubeadm
 ├── README_k8s_kubespray.md       # Variante Kubespray
 ├── README_k8s_kubeone.md         # Variante KubeOne
-├── Makefile                      # k3s / k8s / deploy-argocd / ...
-├── scripts/                      # bootstrap.sh je Variante, kubecfg.sh, export-ca-certs.sh
+├── versions.env                  # zentrale Versionen für den Aufbau (make versions)
+├── Makefile                      # make cluster: KubeOne bis Argo CD; Einzelschritte, openbao
+├── scripts/                      # bootstrap.sh je Variante, kubecfg.sh, export-ca-certs.sh, openbao.sh, sync-versions.sh
 ├── infrastructure/
 │   ├── argocd/                   # Argo CD (Kustomize + Patches, root-app)
 │   ├── argocd-apps/              # App of Apps: eine Application je Datei

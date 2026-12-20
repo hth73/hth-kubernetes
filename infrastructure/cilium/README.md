@@ -117,7 +117,7 @@ Kurz gesagt:
 | Node-Netz | Host-Only `192.168.56.0/24` | Host-Only `192.168.56.0/24` | Bridged `192.168.178.0/24` |
 | API-Server | `192.168.56.10:6443` | `192.168.56.10:6443` | `192.168.178.210:6443` |
 | WireGuard | nur Native | nur Native | ja |
-| Hubble | Relay + UI | Relay + UI | aus |
+| Hubble | Relay + UI | Relay + UI | Relay + UI |
 
 ## IPAM: woher Pods ihre IP bekommen
 
@@ -225,9 +225,10 @@ Hubble zeigt den Netzwerkverkehr zwischen Pods (Flows, DNS, verworfene Pakete).
 - K3s/kubeadm: Relay und UI sind aktiv; die UI ist über Traefik unter `https://hubble.htdom.lan`
   erreichbar ([hubble-ui-ingress.yaml](hubble-ui-ingress.yaml), Zertifikat
   [server-certificate.yaml](server-certificate.yaml) von `k8s-sub-ca`).
-- KubeOne: `hubble.enabled: false`. Das Ingress wird von `scripts/k8s/bootstrap.sh` trotzdem angelegt,
-  hat aber kein Backend, bis Hubble wieder aktiviert ist (offener Punkt in
-  [README_k8s_kubeone.md](../../README_k8s_kubeone.md#10-offene-punkte)).
+- KubeOne: Relay und UI aktiviert KubeOne über `hubble.enabled`, `hubble.relay.enabled` und
+  `hubble.ui.enabled` in `inventory/kubeone/helm/values/cilium.yaml` (hth-ansible-wks, UI auf den
+  Workern). Ingress und Zertifikat legt `make hubble` an, als Teil von `make cluster`.
+  Auf einem laufenden Cluster: `make kubeone` (Helm-Upgrade von Cilium), dann `make hubble`.
 
 ```bash
 cilium hubble port-forward &
