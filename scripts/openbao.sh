@@ -233,7 +233,7 @@ cmd_configure() {
 }
 
 # seed.conf: je Zeile "<kv-pfad> <schlüssel> <wert>".
-# Ein Wert "gopass:<pfad>" wird aus gopass gelesen (erste Zeile).
+# Ein Wert "gopass:<pfad>" wird mit vollständigem Inhalt aus gopass gelesen.
 cmd_seed() {
   require bao jq gopass
   [[ -f "$SEED_FILE" ]] || die "Seed-Datei $SEED_FILE fehlt."
@@ -251,7 +251,10 @@ cmd_seed() {
 
     if [[ "$value" == gopass:* ]]; then
       local gp="${value#gopass:}"
-      value="$(gopass show -o "$gp" 2>/dev/null)" \
+      value="$(gopass show "$gp" 2>/dev/null |
+        awk 'NR == 1 && /^Secret: / { next }
+             NR == 2 && /^$/ { next }
+             { print }')" \
         || die "$SEED_FILE:$lineno: gopass-Eintrag '$gp' fehlt. Anlegen z. B. mit: gopass generate $gp 24"
       [[ -n "$value" ]] || die "$SEED_FILE:$lineno: gopass-Eintrag '$gp' ist leer."
     fi
