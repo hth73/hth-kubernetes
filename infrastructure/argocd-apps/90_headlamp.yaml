@@ -1,22 +1,22 @@
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: podinfo
+  name: headlamp
   namespace: argocd
   finalizers:
     - resources-finalizer.argocd.argoproj.io
     # - resources-finalizer.argocd.argoproj.io/background
   annotations:
-    argocd.argoproj.io/sync-wave: "60"
+    argocd.argoproj.io/sync-wave: "90"
 spec:
   project: default
   source:
     repoURL: https://github.com/hth73/hth-kubernetes.git
     targetRevision: main
-    path: apps/podinfo
+    path: infrastructure/headlamp
   destination:
     server: https://kubernetes.default.svc
-    namespace: podinfo
+    namespace: headlamp
   syncPolicy:
     automated:
       prune: true

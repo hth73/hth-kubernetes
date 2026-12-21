@@ -1,0 +1,46 @@
+# Velero server image
+image:
+  repository: docker.io/velero/velero
+  tag: v1.19.0
+
+# AWS S3 plugin for RustFS
+initContainers:
+  - name: velero-plugin-for-aws
+    image: velero/velero-plugin-for-aws:v1.15.0
+    volumeMounts:
+      - mountPath: /target
+        name: plugins
+
+# Backup storage configuration
+configuration:
+  backupStorageLocation:
+    - name: default
+      provider: aws
+      bucket: k8s-backup
+      default: true
+      accessMode: ReadWrite
+      caCertRef:
+        name: rustfs-ca
+        key: ca.crt
+      config:
+        region: eu-central-1
+        s3Url: https://s3-rustfs.htdom.lan
+        s3ForcePathStyle: "true"
+
+# Use credentials provided by External Secrets
+credentials:
+  useSecret: true
+  existingSecret: velero-credentials
+
+# Backup functionality
+backupsEnabled: true
+
+# No volume snapshots
+snapshotsEnabled: false
+
+# No node-agent / filesystem backups
+deployNodeAgent: false
+
+# CRD lifecycle
+upgradeCRDs: true
+cleanUpCRDs: false
