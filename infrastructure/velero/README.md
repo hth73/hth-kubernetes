@@ -1,720 +1,194 @@
 # Kubernetes Backup mit Velero, RustFS und OpenBao
 
-**Projekt:** hth-kubernetes  
-**Stand:** 21.12.2026  
-**Status:** Implementierung abgeschlossen, erster Backup- und Restore-Test noch ausstehend
-
----
-
 ## 1. Zielsetzung
 
-Ziel ist die Bereitstellung einer zentralen Backup-Lösung für den Kubernetes-Cluster.
+Ziel ist eine zuverlässige Backup- und Restore-Lösung für den Kubernetes-Cluster.
 
-Die Lösung besteht aus drei wesentlichen Komponenten:
+Die Lösung verwendet:
 
-- **Velero:** Backup und Restore von Kubernetes-Ressourcen.
-- **RustFS:** S3-kompatibler Objektspeicher für die Backup-Daten.
-- **OpenBao + External Secrets Operator (ESO):** Zentrale Verwaltung und Bereitstellung von Zugangsdaten und TLS-Zertifikaten.
+- **Velero** für Kubernetes-Ressourcen-Backups und Restores.
+- **RustFS** als S3-kompatiblen Object Storage.
+- **Caddy** als TLS-Reverse-Proxy für RustFS.
+- **OpenBao** als zentralen Secret Store.
+- **External Secrets Operator (ESO)** zur Bereitstellung von Kubernetes-Secrets.
+- **gopass** als dauerhafte Quelle für wichtige Zugangsdaten und Secrets.
 
-Die dauerhafte Quelle der Secrets ist `gopass`. OpenBao wird bei einem Neuaufbau des Clusters neu initialisiert und anschließend aus gopass befüllt.
+Die Lösung soll sowohl vollständige Cluster-Backups als auch gezielte Wiederherstellungen einzelner Namespaces ermöglichen.
 
-### Architekturübersicht
+Ein wesentlicher Bestandteil ist die praktische Validierung des Restore-Verfahrens.
 
-```text
-                    Kubernetes Cluster
-                 ┌────────────────────────┐
-                 │                        │
-                 │       Velero           │
-                 │                        │
-                 │  Backup / Restore     │
-                 └───────────┬────────────┘
-                             │
-                    AWS S3 Plugin
-                             │
-                 HTTPS + S3 API
-                             │
-                             ▼
-                 ┌───────────────────────┐
-                 │   Caddy Reverse Proxy │
-                 │                       │
-                 │ s3-rustfs.htdom.lan  │
-                 └───────────┬───────────┘
-                             │
-                             ▼
-                 ┌───────────────────────┐
-                 │        RustFS         │
-                 │                       │
-                 │    S3 Bucket          │
-                 │     k8s-backup        │
-                 └───────────────────────┘
+## 2. Architektur
 
+### 2.1 Komponenten
 
-       Secret Management
-       ─────────────────
-
-       gopass
-         │
-         ▼
-       OpenBao (KV v2)
-         │
-         ▼
-       External Secrets Operator
-         │
-         ├── velero-credentials
-         │     └── S3 Access / Secret Key
-         │
-         └── rustfs-ca
-               └── Caddy Root CA
-```
-
-## 2. Infrastruktur und Endpunkte
-
-| Komponente | Konfiguration |
+| Komponente | Funktion |
 |---|---|
-| Kubernetes | v1.37.4 |
-| Kubernetes Nodes | Flatcar Linux |
-| Velero Namespace | `velero` |
-| OpenBao Namespace | `openbao` |
-| ESO Namespace | `external-secrets` |
-| RustFS Host | `mina.htdom.lan` |
-| RustFS IP | `192.168.178.3` |
-| Caddy Reverse Proxy | HTTPS / Port 443 |
-| S3 Endpoint | `https://s3-rustfs.htdom.lan` |
-| RustFS Bucket | `k8s-backup` |
-| S3 Region | `eu-central-1` |
+| Kubernetes / Flatcar | Kubernetes-Cluster |
+| Velero | Backup und Restore |
+| RustFS | S3-kompatibler Backup-Speicher |
+| Caddy | TLS-Terminierung und Reverse Proxy |
+| OpenBao | Secret Management |
+| External Secrets Operator | Synchronisierung von Secrets |
+| gopass | Dauerhafte Ablage der Ausgangs-Secrets |
 
-Caddy stellt zwei Endpunkte bereit:
+### 2.2 RustFS
 
-- `rustfs.htdom.lan`: RustFS Management Console, Port 9001.
-- `s3-rustfs.htdom.lan`: S3 API, Port 9000.
+RustFS läuft auf einem Raspberry Pi unter:
 
-Velero verwendet ausschließlich den S3-Endpunkt.
+- Host: `mina.htdom.lan`
+- IP: `192.168.178.3`
+- S3 API: Port `9000`
+- Web Console: Port `9001`
 
-## 3. RustFS konfigurieren
+Caddy stellt folgende interne Endpunkte bereit:
 
-### 3.1 S3-Benutzer und Berechtigungen
-
-Für Velero wurde ein eigener Benutzer eingerichtet:
-
-- Benutzer: `velero`
-- Gruppe: `velero-backup`
-
-Der Benutzer erhält ausschließlich die für den Bucket `k8s-backup` benötigten Berechtigungen.
-
-Die Policy umfasst:
-
-**Bucket-Berechtigungen**
-
-- `s3:GetBucketLocation`
-- `s3:ListBucket`
-- `s3:ListBucketMultipartUploads`
-
-**Objekt-Berechtigungen**
-
-- `s3:GetObject`
-- `s3:PutObject`
-- `s3:DeleteObject`
-- `s3:AbortMultipartUpload`
-- `s3:ListMultipartUploadParts`
-
-Die Zugangsdaten werden nicht in Kubernetes-Manifests hinterlegt.
-
-### 3.2 S3-Verbindung testen
-
-Die Verbindung wurde zunächst außerhalb von Kubernetes mit dem AWS CLI getestet.
-
-Beispielsweise:
-
-```bash
-aws s3api head-bucket \
-  --bucket k8s-backup \
-  --endpoint-url https://s3-rustfs.htdom.lan \
-  --region eu-central-1
-```
-
-Upload und Download:
-
-```bash
-echo "Velero S3 connectivity test" > /tmp/velero-test.txt
-
-aws s3 cp /tmp/velero-test.txt \
-  s3://k8s-backup/velero-test.txt \
-  --endpoint-url https://s3-rustfs.htdom.lan \
-  --region eu-central-1
-
-aws s3 cp \
-  s3://k8s-backup/velero-test.txt \
-  /tmp/velero-test-download.txt \
-  --endpoint-url https://s3-rustfs.htdom.lan \
-  --region eu-central-1
-
-diff /tmp/velero-test.txt /tmp/velero-test-download.txt
-```
-
-Der Test war erfolgreich.
-
-### 3.3 S3-Versionierung
-
-Die Auswirkungen der S3-Versionierung wurden ebenfalls untersucht.
-
-Bei deaktivierter Versionierung wird ein Objekt durch `DeleteObject` gelöscht.
-
-Bei aktivierter Versionierung wird ein Delete Marker angelegt. Die vorherige Objektversion bleibt erhalten und kann wiederhergestellt werden.
-
-Die endgültige Versionierungsstrategie ist separat festzulegen.
-
-## 4. Secrets mit gopass und OpenBao
-
-### 4.1 gopass als dauerhafte Quelle
-
-Die Zugangsdaten und das Caddy-Root-Zertifikat werden in gopass verwaltet.
-
-Verwendete Einträge:
-
-```text
-homelab/infrastructure/rustfs/velero/access_key
-homelab/infrastructure/rustfs/velero/secret_key
-homelab/infrastructure/rustfs/tls/caddy-root-ca
-```
-
-Das Zertifikat wird als vollständiger mehrzeiliger PEM-Inhalt gespeichert.
-
-OpenBao ist bewusst nicht die dauerhafte Quelle der Secrets. Bei einem Neuaufbau wird OpenBao neu initialisiert und aus gopass befüllt.
-
-### 4.2 OpenBao KV v2
-
-Die Secrets werden über das Seed-Skript `scripts/openbao.sh` in die KV-v2-Engine geschrieben.
-
-Die Ablage erfolgt unter:
-
-```text
-secret/
-├── infrastructure/
-│   └── rustfs/
-│       ├── velero/
-│       │   ├── access_key
-│       │   └── secret_key
-│       └── tls/
-│           └── caddy-root-ca
-```
-
-Die entsprechenden OpenBao-Pfade lauten:
-
-```text
-secret/infrastructure/rustfs/velero
-secret/infrastructure/rustfs/tls
-```
-
-Das Seed-Skript liest die Einträge aus `infrastructure/openbao/seed.conf`.
-
-### 4.3 Mehrzeilige Secrets: Fehler und Korrektur
-
-Bei der ersten Übertragung des Caddy-Root-Zertifikats wurde festgestellt, dass `gopass show -o` in der verwendeten Konstellation nicht den vollständigen mehrzeiligen Zertifikatsinhalt lieferte.
-
-Das Kubernetes-Secret enthielt zunächst nur 27 Bytes:
-
-```text
------BEGIN CERTIFICATE-----
-```
-
-Ursache war die Verwendung von:
-
-```bash
-gopass show -o "$gp"
-```
-
-Die Speicherung in gopass war korrekt. Geändert werden musste ausschließlich die Verarbeitung im Seed-Skript.
-
-Die korrigierte Verarbeitung verwendet `gopass show` und entfernt die Metadatenzeile sowie die unmittelbar folgende Trennzeile:
-
-```bash
-value="$(gopass show "$gp" 2>/dev/null |
-  awk 'NR == 1 && /^Secret: / { next }
-       NR == 2 && /^$/ { next }
-       { print }')" \
-  || die "gopass-Eintrag '$gp' fehlt."
-```
-
-Damit bleiben mehrzeilige PEM-Inhalte vollständig erhalten.
-
-Die Syntax des Skripts wird vor der Ausführung geprüft:
-
-```bash
-bash -n scripts/openbao.sh
-```
-
-Anschließend werden die Secrets erneut eingespielt:
-
-```bash
-make openbao-seed
-```
-
-## 5. External Secrets Operator
-
-Der External Secrets Operator verbindet sich über einen `ClusterSecretStore` mit OpenBao.
-
-Konfiguration:
-
-| Einstellung | Wert |
+| Hostname | Backend |
 |---|---|
-| SecretStore | `openbao` |
-| OpenBao Service | `http://openbao.openbao.svc:8200` |
-| KV Mount | `secret` |
-| KV Version | `v2` |
-| Auth Method | Kubernetes |
-| Auth Role | `eso` |
-| ServiceAccount | `eso` |
-| Namespace | `external-secrets` |
+| `s3-rustfs.htdom.lan` | RustFS S3 API, Port 9000 |
+| `rustfs.htdom.lan` | RustFS Console, Port 9001 |
 
-Die OpenBao-Policy erlaubt dem ESO-ServiceAccount das Lesen der benötigten KV-Daten und Metadaten.
+Velero verwendet den S3-Endpunkt:
 
-### 5.1 S3-Zugangsdaten
+`https://s3-rustfs.htdom.lan`
 
-Das ExternalSecret `velero-credentials` erzeugt das Kubernetes-Secret:
+Bucket: `k8s-backup`  
+Region: `eu-central-1`
 
-```text
-velero/velero-credentials
-```
+Für Velero existiert ein eigener S3-Benutzer mit eingeschränkten Berechtigungen.
 
-Es stellt die Zugangsdaten als `cloud`-Credentials-Datei für den AWS-Plugin-Provider bereit.
+### 2.3 Velero-Konfiguration
 
-### 5.2 CA-Zertifikat
-
-Das ExternalSecret `rustfs-ca` erzeugt:
-
-```text
-velero/rustfs-ca
-```
-
-Der Kubernetes-Secret-Key lautet:
-
-```text
-ca.crt
-```
-
-Die CA wird aus OpenBao unter `secret/infrastructure/rustfs/tls` gelesen.
-
-Nach einer Änderung kann ESO gezielt zur erneuten Synchronisierung aufgefordert werden:
-
-```bash
-kubectl -n velero annotate externalsecret rustfs-ca \
-  force-sync="$(date +%s)" --overwrite
-```
-
-## 6. Velero installieren
-
-### 6.1 Helm Chart
-
-Velero wird über Helm und Argo CD verwaltet.
-
-Helm Repository:
-
-```text
-https://vmware-tanzu.github.io/helm-charts
-```
-
-Festgelegte Versionen:
+Verwendete Versionen:
 
 | Komponente | Version |
 |---|---|
-| Helm Chart | 12.2.6 |
-| Velero Image | `velero/velero:v1.19.0` |
-| AWS Plugin | `velero/velero-plugin-for-aws:v1.15.0` |
+| Velero Helm Chart | 12.2.6 |
+| Velero | v1.19.0 |
+| AWS Plugin | v1.15.0 |
 
-Die Chart-Werte und CRDs wurden vor der Installation untersucht:
+Namespace: `velero`
 
-```bash
-helm show chart vmware-tanzu/velero --version 12.2.6
-
-helm show values vmware-tanzu/velero \
-  --version 12.2.6
-
-helm show crds vmware-tanzu/velero \
-  --version 12.2.6
-```
-
-### 6.2 Wesentliche Konfiguration
-
-| Einstellung | Wert |
-|---|---|
-| Namespace | `velero` |
-| Provider | `aws` |
-| Bucket | `k8s-backup` |
-| Region | `eu-central-1` |
-| S3 URL | `https://s3-rustfs.htdom.lan` |
-| Path Style | aktiviert |
-| BackupStorageLocation | `default` |
-| CA Secret | `rustfs-ca` |
-| Credentials Secret | `velero-credentials` |
-| Node Agent | deaktiviert |
-| Volume Snapshots | deaktiviert |
-| CRD Upgrade | aktiviert |
-
-Die BackupStorageLocation verwendet:
+Wesentliche Konfiguration des BackupStorageLocation:
 
 ```yaml
-configuration:
-  backupStorageLocation:
-    - name: default
-      provider: aws
-      bucket: k8s-backup
-      default: true
-      accessMode: ReadWrite
-      caCertRef:
-        name: rustfs-ca
-        key: ca.crt
-      config:
-        region: eu-central-1
-        s3Url: https://s3-rustfs.htdom.lan
-        s3ForcePathStyle: "true"
+provider: aws
+objectStorage:
+  bucket: k8s-backup
+config:
+  region: eu-central-1
+  s3Url: https://s3-rustfs.htdom.lan
+  s3ForcePathStyle: "true"
+  caCertRef:
+    name: rustfs-ca
+    key: ca.crt
 ```
 
-Die Zugangsdaten werden über das bestehende Kubernetes-Secret eingebunden:
+Weitere Einstellungen:
 
-```yaml
-credentials:
-  useSecret: true
-  existingSecret: velero-credentials
-```
+- `credentials.useSecret: true`
+- `credentials.existingSecret: velero-credentials`
+- `backupsEnabled: true`
+- `snapshotsEnabled: false`
+- `deployNodeAgent: false`
+- `upgradeCRDs: true`
+- `cleanUpCRDs: false`
 
-Das AWS-Plugin wird als Init-Container installiert und stellt das Plugin-Verzeichnis für Velero bereit.
+Die Zugangsdaten und das CA-Zertifikat werden nicht direkt in Git abgelegt.
 
-### 6.3 Volume Backups
+### 2.4 OpenBao und External Secrets Operator
 
-Aktuell sind folgende Funktionen deaktiviert:
+OpenBao läuft im Namespace `openbao`.
 
-- Node Agent / File System Backup
-- Volume Snapshots
+Die aktuelle Installation verwendet:
 
-Damit ist die aktuelle Implementierung zunächst auf Kubernetes-Ressourcen und deren Metadaten ausgerichtet.
+- Standalone-Betrieb
+- PebbleDB
+- PersistentVolumeClaim `data-openbao-0`
+- StorageClass `local-path`
 
-Persistente Volume-Daten sind damit noch nicht automatisch gesichert. Eine spätere Erweiterung um CSI-Snapshots oder File System Backup muss gesondert geplant werden.
+ESO verwendet einen `ClusterSecretStore` namens `openbao`.
 
-## 7. Netzwerkarchitektur und Fehlersuche
+Die Verbindung erfolgt über:
 
-Die Verbindung zwischen Kubernetes-Pods und RustFS war der aufwendigste Teil der Implementierung.
+- Adresse: `http://openbao.openbao.svc:8200`
+- KV-Version: v2
+- Secret Path: `secret`
+- Authentifizierung: Kubernetes
+- Rolle: `eso`
 
-### 7.1 Netzwerkübersicht
+Die dauerhafte Quelle der Secrets ist gopass. OpenBao kann bei Bedarf neu aufgebaut und aus gopass erneut befüllt werden.
 
-| System | IP-Adresse |
-|---|---|
-| RustFS / Caddy Host `mina` | `192.168.178.3` |
-| Kubernetes Master | `192.168.178.210` |
-| Kubernetes Worker 1 | `192.168.178.213` |
-| Kubernetes Worker 2 | `192.168.178.214` |
+Das ist eine bewusste Architekturentscheidung: Ein vollständiger Restore der OpenBao-PVC-Daten ist derzeit nicht Bestandteil des getesteten Backup-Verfahrens.
 
-Die Pod-Netze sind nodebezogen aufgeteilt:
+## 3. Netzwerk und TLS
 
-| Node | Pod-CIDR |
-|---|---|
-| Master 1 | `172.20.210.0/24` |
-| Worker 1 | `172.20.213.0/24` |
-| Worker 2 | `172.20.214.0/24` |
+RustFS ist über Caddy mit einem internen CA-Zertifikat abgesichert.
 
-Cilium arbeitet im Native-Routing-Modus. Die Pod-Netze liegen im übergeordneten Bereich:
+Das CA-Zertifikat wird im Namespace `velero` als Secret bereitgestellt:
 
-```text
-172.20.0.0/16
-```
+- Secret: `rustfs-ca`
+- Schlüssel: `ca.crt`
 
-Die LAN-Verbindung der Nodes erfolgt über `enp0s8`.
+Die Velero-Konfiguration referenziert dieses Secret.
 
-### 7.2 Erste Diagnose: DNS
+Der S3-Zugriff wurde mit dem AWS CLI erfolgreich getestet. Upload und Download funktionierten über den TLS-Endpunkt.
 
-Zunächst wurde geprüft, ob der Pod den RustFS-Endpunkt korrekt auflösen kann.
+### 3.1 Netzwerk-Routing
+
+Der Kubernetes-Cluster verwendet Cilium mit Native Routing und WireGuard-Verschlüsselung.
+
+Damit der Raspberry Pi `mina` die Pod-Netze erreichen kann, wurden dort Routen eingerichtet:
 
 ```bash
-kubectl -n velero exec netcheck -- \
-  nslookup s3-rustfs.htdom.lan
-```
-
-Die Namensauflösung funktionierte:
-
-```text
-s3-rustfs.htdom.lan
-  CNAME mina.htdom.lan
-
-mina.htdom.lan
-  A 192.168.178.3
-```
-
-Damit war DNS nicht die Ursache.
-
-### 7.3 Zweite Diagnose: TCP-Verbindung
-
-Ein Test direkt auf dem Kubernetes-Node funktionierte:
-
-```bash
-nc -zvw5 192.168.178.3 443
-```
-
-Aus dem Pod heraus lief derselbe Test zunächst in einen Timeout.
-
-Ein Test-Pod wurde dafür gezielt auf Worker 1 gestartet:
-
-```bash
-kubectl run netcheck \
-  -n velero \
-  --restart=Never \
-  --overrides='{"spec":{"nodeName":"flatcar-worker1"}}' \
-  --image=nicolaka/netshoot \
-  --command -- sleep 600
-```
-
-Anschließend:
-
-```bash
-kubectl -n velero exec netcheck -- \
-  curl -iks https://s3-rustfs.htdom.lan
-```
-
-### 7.4 Cilium und Hubble
-
-Hubble wurde zur Analyse des Paketflusses verwendet.
-
-Die Verbindung konnte bis zum Host-Netzwerk verfolgt werden. Es wurde kein Cilium-Network-Policy-Drop festgestellt.
-
-Die SYN-Pakete erreichten den RustFS-Host.
-
-Damit war Cilium nicht die Ursache des beobachteten Timeouts.
-
-### 7.5 Entscheidende Diagnose: fehlende Rückroute
-
-Auf dem RustFS-Host wurde mit tcpdump geprüft, ob Pakete ankamen und wie die Antwortpakete geroutet wurden.
-
-```bash
-sudo tcpdump -ni any 'tcp port 443'
-```
-
-Dabei zeigte sich:
-
-- Der Pod sendete SYN-Pakete an `192.168.178.3`.
-- RustFS antwortete mit SYN/ACK.
-- Der Rückweg wurde jedoch über das Default Gateway `192.168.178.1` geroutet.
-
-Die Ursache war eine fehlende Route zu den Kubernetes-Pod-Netzen auf dem RustFS-Host.
-
-Die entscheidende Prüfung:
-
-```bash
-ip route get 172.20.213.35
-```
-
-Vor der Korrektur:
-
-```text
-172.20.213.35 via 192.168.178.1 dev eth0
-```
-
-Die Antwortpakete nahmen damit den falschen Rückweg.
-
-### 7.6 Temporärer Routing-Test
-
-Zunächst wurde eine breite Route getestet:
-
-```bash
-sudo ip route add 172.20.0.0/16 \
-  via 192.168.178.213 dev eth0
-```
-
-Danach funktionierte die TCP-Verbindung aus dem Pod.
-
-Der Test bestätigte eindeutig, dass eine fehlende Rückroute die Ursache war.
-
-Die breite Route wurde anschließend wieder entfernt und durch drei nodebezogene Routen ersetzt:
-
-```bash
-sudo ip route del 172.20.0.0/16 \
-  via 192.168.178.213
-
 sudo ip route add 172.20.210.0/24 via 192.168.178.210
 sudo ip route add 172.20.213.0/24 via 192.168.178.213
 sudo ip route add 172.20.214.0/24 via 192.168.178.214
 ```
 
-Diese Routen sind aktuell auf `mina` gesetzt.
+Diese Routen müssen dauerhaft konfiguriert werden. Die bisherige Einrichtung ist noch separat auf Persistenz und Idempotenz zu prüfen.
 
-**Wichtig:** Die Routen sind momentan flüchtig. Sie müssen nach einem Neustart des Raspberry Pi erneut eingerichtet werden. Eine persistente Konfiguration ist noch ausstehend.
+## 4. Inbetriebnahme und Statuskontrollen
 
-### 7.7 Warum MetalLB nicht verantwortlich war
-
-MetalLB wurde als mögliche Fehlerquelle untersucht.
-
-Der S3-Endpunkt löst direkt auf:
-
-```text
-192.168.178.3
-```
-
-Die MetalLB-IP-Adresse für Traefik liegt dagegen bei:
-
-```text
-192.168.178.230
-```
-
-Der S3-Datenverkehr läuft somit direkt zum RustFS-Host und nicht über einen MetalLB-Service.
-
-MetalLB und Traefik waren daher nicht Ursache des Problems.
-
-## 8. TLS-Fehler und Zertifikatskorrektur
-
-Nach Behebung des Netzwerkproblems konnte der RustFS-Endpunkt erreicht werden.
-
-Ein anonymer HTTP-Test aus dem Pod lieferte:
-
-```text
-HTTP/2 403
-Server: RustFS
-via: 1.1 Caddy
-```
-
-Das ist für einen nicht authentifizierten S3-Request ein erwartbares Ergebnis. Es bestätigt, dass HTTPS bis zum RustFS-Dienst funktioniert.
-
-Velero meldete anschließend jedoch:
-
-```text
-tls: failed to verify certificate:
-x509: certificate signed by unknown authority
-```
-
-Die Untersuchung des Kubernetes-Secrets ergab, dass `ca.crt` nur 27 Bytes enthielt.
-
-Nach Korrektur des OpenBao-Seed-Skripts wurde das Secret erneut synchronisiert.
-
-### 8.1 Zertifikatsprüfung
-
-Prüfung des Kubernetes-Secrets:
+### 4.1 BackupStorageLocation prüfen
 
 ```bash
-kubectl -n velero get secret rustfs-ca \
-  -o jsonpath='{.data.ca\.crt}' |
-  base64 -d |
-  openssl x509 -noout \
-    -subject -issuer -fingerprint -sha256
+kubectl get backupstoragelocation -n velero
+kubectl describe backupstoragelocation default -n velero
 ```
 
-Ergebnis:
+Erwarteter Zustand:
 
 ```text
-subject=CN = Caddy Local Authority - 2026 ECC Root
-issuer=CN = Caddy Local Authority - 2026 ECC Root
-
-sha256 Fingerprint=
-25:C3:3D:B7:60:AC:42:49:13:63:E4:A5:49:55:E5:1A:74:20:26:D6:EE:FF:7F:7D:65:90:3A:12:7B:D1:B4:75
+NAME      PHASE
+default   Available
 ```
 
-Der Fingerprint stimmt mit dem bekannten Caddy-Root-Zertifikat überein.
+`Available` bestätigt, dass Velero den konfigurierten Object Storage erreichen und verwenden kann.
 
-Die Zertifikatskette ist damit für Velero korrekt hinterlegt.
-
-## 9. Aktueller Status
-
-Die entscheidende Kubernetes-Ressource ist der BackupStorageLocation.
-
-Prüfung:
-
-```bash
-kubectl -n velero get backupstoragelocation
-
-kubectl -n velero describe backupstoragelocation default
-```
-
-Aktuelles Ergebnis:
-
-```text
-NAME      PHASE       LAST VALIDATED   AGE   DEFAULT
-default   Available   58s              77m   true
-```
-
-Die Ressource enthält:
-
-```text
-Provider: aws
-Bucket: k8s-backup
-Region: eu-central-1
-S3 URL: https://s3-rustfs.htdom.lan
-CA Secret: rustfs-ca
-Access Mode: ReadWrite
-Phase: Available
-```
-
-Damit sind aktuell folgende Komponenten erfolgreich miteinander verbunden:
-
-- Velero
-- AWS S3 Plugin
-- Caddy Reverse Proxy
-- RustFS
-- OpenBao
-- External Secrets Operator
-- Kubernetes Secrets
-
-Der BackupStorageLocation ist verfügbar und erfolgreich validiert.
-
-## 10. Betriebs- und Diagnosebefehle
-
-### Velero
+### 4.2 Velero-Pods prüfen
 
 ```bash
 kubectl get pods -n velero
-
-kubectl -n velero get backupstoragelocation
-
-kubectl -n velero describe backupstoragelocation default
-
-kubectl -n velero get backups
+kubectl logs -n velero deployment/velero
 ```
 
-### External Secrets
+### 4.3 RustFS und S3-Verbindung prüfen
+
+Bei Problemen zuerst die Erreichbarkeit des Endpunkts und die TLS-Verbindung kontrollieren:
 
 ```bash
-kubectl -n velero get externalsecrets
-
-kubectl -n velero describe externalsecret rustfs-ca
-
-kubectl -n velero describe externalsecret velero-credentials
-
-kubectl -n velero get secrets
+curl -v https://s3-rustfs.htdom.lan
 ```
 
-### Zertifikat prüfen
+Dabei ist zu beachten, dass eine S3-Antwort wie `403 AccessDenied` nicht zwangsläufig einen Netzwerkfehler bedeutet. Sie kann auch zeigen, dass der Endpunkt erreichbar ist, aber eine Authentifizierung fehlt.
 
-```bash
-kubectl -n velero get secret rustfs-ca \
-  -o jsonpath='{.data.ca\.crt}' |
-  base64 -d |
-  openssl x509 -noout -subject -issuer -fingerprint -sha256
-```
+Für einen vollständigen Funktionstest sollte ein authentifizierter S3-Upload und Download verwendet werden.
 
-### Netzwerk prüfen
+## 5. Backup-Tests
 
-Auf dem Kubernetes-Node:
+### 5.1 Einfacher Funktionstest
 
-```bash
-nc -zvw5 192.168.178.3 443
-```
-
-Auf dem RustFS-Host:
-
-```bash
-ip route get 172.20.213.35
-
-ip route show | grep 172.20
-
-sudo tcpdump -ni any 'tcp port 443'
-```
-
-Aus einem Test-Pod:
-
-```bash
-kubectl -n velero exec netcheck -- \
-  curl -iks https://s3-rustfs.htdom.lan
-```
-
-## 11. Noch ausstehende Arbeiten
-
-Die Implementierung der Infrastruktur ist abgeschlossen. Die eigentliche Backup- und Restore-Funktion muss noch praktisch verifiziert werden.
-
-### 11.1 Erster Test-Backup
+Ein erster Test wurde mit folgendem Befehl ausgeführt:
 
 ```bash
 velero backup create test-rustfs \
@@ -722,72 +196,489 @@ velero backup create test-rustfs \
   --wait
 ```
 
-Status und Logs:
+Ergebnis:
+
+- Backup erfolgreich abgeschlossen.
+- 7 von 7 Ressourcen gesichert.
+- Keine fehlgeschlagenen Hooks.
+- Keine Volume-Backups.
+
+Damit wurden die grundlegende Velero-Integration, die Verbindung zu RustFS und das Schreiben des Backups erfolgreich geprüft.
+
+### 5.2 Vollständiges Cluster-Backup
+
+Am 21.12.2026 wurde ein vollständiges Cluster-Backup erstellt:
 
 ```bash
-velero backup describe test-rustfs --details
-
-velero backup logs test-rustfs
-
-velero backup get
+velero backup create cluster-full-20261221 \
+  --include-cluster-resources=true \
+  --wait
 ```
 
-Anschließend muss geprüft werden, ob die Backup-Objekte im RustFS-Bucket `k8s-backup` vorhanden sind.
-
-### 11.2 Restore-Test
-
-Ein erfolgreicher Backup-Lauf allein beweist noch nicht, dass die Wiederherstellung funktioniert.
-
-Deshalb soll ein Restore-Test in einem separaten Namespace durchgeführt werden.
-
-Dabei sind insbesondere folgende Punkte zu prüfen:
-
-- Wiederherstellung der Kubernetes-Ressourcen.
-- Korrekte Zuordnung von Namespaces.
-- Vollständigkeit der wiederhergestellten Objekte.
-- Verhalten bei persistenten Volumes.
-
-### 11.3 Routing persistent machen
-
-Die drei statischen Routen auf `mina` sind momentan nicht rebootfest.
-
-Aktuelle Routen:
+Ergebnis:
 
 ```text
-172.20.210.0/24 via 192.168.178.210
-172.20.213.0/24 via 192.168.178.213
-172.20.214.0/24 via 192.168.178.214
+NAME                    STATUS      ERRORS   WARNINGS
+cluster-full-20261221   Completed   0        0
 ```
 
-Die Netzwerkkonfiguration von Ubuntu 24.04 muss noch geprüft werden, bevor die Routen dauerhaft in Netplan bzw. dem zuständigen Netzwerk-Renderer hinterlegt werden.
+Die Detailprüfung erfolgte mit:
 
-Alternativ können die Routen in das vorhandene Setup-Skript `samba_dns_network.sh` aufgenommen werden. Dieses Skript muss dafür idempotent und beim Systemstart zuverlässig ausgeführt werden.
+```bash
+velero backup get
 
-### 11.4 Backup-Strategie erweitern
+velero backup describe cluster-full-20261221 --details
 
-Für den produktiveren Betrieb sind weitere Entscheidungen notwendig:
+velero backup logs cluster-full-20261221
+```
 
-- Backup-Zeitpläne und Aufbewahrungsfristen.
-- Backup zusätzlicher Namespaces.
-- Einbindung persistenter Volume-Daten.
-- CSI-Snapshot-Unterstützung oder File System Backup.
-- Wiederherstellung nach vollständigem Clusterverlust.
-- Regelmäßige Restore-Tests.
-- Überwachung fehlgeschlagener Backups.
+Ergebnis aus `backup describe`:
 
----
+| Kennzahl | Ergebnis |
+|---|---:|
+| Status | Completed |
+| Zu sichernde Ressourcen | 1039 |
+| Gesicherte Ressourcen | 1039 |
+| Fehler | 0 |
+| Warnungen | 0 |
+| TTL | 720 Stunden |
+| Speicherort | default |
 
-## 12. Fazit
+Das Backup enthielt sowohl Namespaced- als auch Cluster-Ressourcen.
 
-Die Verbindung zwischen Kubernetes und RustFS wurde erfolgreich hergestellt.
+Unter anderem wurden folgende Komponenten erfasst:
 
-Während der Implementierung wurden zwei voneinander unabhängige Fehlerursachen identifiziert und behoben:
+- Argo CD einschließlich Application `podinfo`
+- cert-manager einschließlich Certificate-Ressourcen
+- Cilium
+- External Secrets Operator
+- MetalLB
+- Traefik
+- Velero
+- OpenBao-Kubernetes-Ressourcen
+- Namespace `podinfo` einschließlich seiner Ressourcen
 
-1. **Netzwerk:** Der RustFS-Host hatte keine Rückroute zu den Kubernetes-Pod-Netzen. Dadurch liefen die TCP-Verbindungen aus Pods in einen Timeout.
-2. **TLS:** Das CA-Zertifikat wurde durch die Verwendung von `gopass show -o` unvollständig in OpenBao übertragen. Die Korrektur im Seed-Skript stellte den vollständigen PEM-Inhalt wieder her.
+### 5.3 Backup-Details und Debug-Ausgaben kontrollieren
 
-Die Secret-Verwaltung bleibt vollständig GitOps-kompatibel und basiert auf gopass als dauerhafter Quelle, OpenBao als Secret Store und ESO zur Synchronisierung in Kubernetes.
+```bash
+velero backup describe cluster-full-20261221 --details
 
-Der BackupStorageLocation steht inzwischen auf `Available`.
+velero backup logs cluster-full-20261221 \
+  | rg -i 'podinfo|error|warning|failed'
+```
 
-**Der nächste wichtige Meilenstein ist der erste erfolgreiche Velero-Backup-Lauf mit anschließendem Restore-Test.**
+Die gezielte Suche nach einem Namespace ist hilfreich, um zu prüfen, ob dessen Ressourcen tatsächlich im Backup enthalten sind.
+
+Beispielsweise sollten für `podinfo` unter anderem folgende Ressourcentypen auftauchen:
+
+- Namespace
+- Deployment und ReplicaSets
+- Pods
+- Service und Endpoints
+- ConfigMaps
+- Secrets
+- ServiceAccounts
+- RoleBindings
+- NetworkPolicies
+- Ingress
+- PodDisruptionBudget
+- Certificate
+- ExternalSecret
+
+### 5.4 Wichtiger Hinweis zu Persistent Volumes
+
+Das vollständige Backup hat die Kubernetes-Ressourcen von OpenBao erfasst, darunter:
+
+- PVC `openbao/data-openbao-0`
+- das zugehörige PersistentVolume
+
+Die eigentlichen Volume-Daten wurden jedoch nicht gesichert.
+
+Die Backup-Details zeigten:
+
+- File System Backup: `false`
+- keine Velero-native Volume-Snapshots
+- keine CSI-Snapshot-Restores
+- keine Pod Volume Backups
+
+Das bedeutet: Die Kubernetes-Metadaten des PVC und PV sind vorhanden, aber daraus lässt sich der tatsächliche Inhalt des OpenBao-Datenträgers nicht wiederherstellen.
+
+Für Stateful Workloads muss daher eine separate Volume-Backup-Strategie eingerichtet und getestet werden.
+
+## 6. Restore-Test mit podinfo
+
+### 6.1 Ziel des Tests
+
+Der Restore-Test soll nachweisen, dass ein einzelner Namespace aus einem vollständigen Cluster-Backup wiederhergestellt werden kann.
+
+Dabei soll insbesondere geprüft werden:
+
+- Namespace und Kubernetes-Ressourcen werden wiederhergestellt.
+- Deployments und Pods starten erneut.
+- NetworkPolicies und Ingress werden wiederhergestellt.
+- cert-manager stellt die TLS-Konfiguration wieder bereit.
+- External Secrets Operator synchronisiert Secrets erneut aus OpenBao.
+- Argo CD bleibt verfügbar und übernimmt nicht unkontrolliert die Wiederherstellung.
+
+Der Test wurde am 21.12.2026 erfolgreich durchgeführt.
+
+### 6.2 Vorbereitung: Argo CD Auto-Sync deaktivieren
+
+Vor dem Löschen des Namespace muss verhindert werden, dass Argo CD die fehlenden Ressourcen automatisch wieder anlegt.
+
+Zunächst den aktuellen Zustand prüfen:
+
+```bash
+argocd app get podinfo
+```
+
+Die Ausgabe muss zeigen:
+
+```text
+Sync Policy:        Manual
+Sync Status:        Synced
+Health Status:      Healthy
+```
+
+Falls die Application noch Auto-Sync verwendet, kann die Sync Policy mit dem CLI deaktiviert werden:
+
+```bash
+argocd app set podinfo --sync-policy none
+```
+
+Anschließend erneut kontrollieren:
+
+```bash
+argocd app get podinfo
+
+kubectl -n argocd get application podinfo \
+  -o jsonpath='{.spec.syncPolicy}{"\n"}'
+```
+
+Wichtig: Die Application selbst bleibt erhalten. Nur die automatische Synchronisierung wird deaktiviert.
+
+Die Git-Konfiguration muss ebenfalls entsprechend angepasst werden, damit ein späterer Argo-CD-Abgleich die automatische Synchronisierung nicht wieder aktiviert.
+
+### 6.3 Namespace vor dem Restore löschen
+
+Vor der Löschung sicherstellen, dass der Namespace vorhanden ist:
+
+```bash
+kubectl get namespace podinfo
+```
+
+Dann den Namespace löschen:
+
+```bash
+kubectl delete namespace podinfo
+```
+
+Die Löschung bestätigen.
+
+Anschließend prüfen:
+
+```bash
+kubectl get namespace podinfo
+
+kubectl -n argocd get application podinfo
+```
+
+Erwartetes Ergebnis:
+
+```text
+Error from server (NotFound): namespaces "podinfo" not found
+```
+
+Die Argo-CD-Application muss weiterhin existieren:
+
+```text
+NAME      SYNC STATUS   HEALTH STATUS
+podinfo   OutOfSync     Missing
+```
+
+Das ist der gewünschte Ausgangszustand für den Restore-Test.
+
+**Wichtig:** Während des Tests keinen manuellen Argo-CD-Sync auslösen.
+
+### 6.4 Namespace gezielt mit Velero wiederherstellen
+
+Es wird ausdrücklich nur der Namespace `podinfo` wiederhergestellt. Das vollständige Cluster-Backup wird nicht als Cluster-Restore eingespielt.
+
+Befehl:
+
+```bash
+velero restore create podinfo-restore-20261221 \
+  --from-backup cluster-full-20261221 \
+  --include-namespaces podinfo \
+  --wait
+```
+
+Velero wartet mit `--wait` auf den Abschluss des Restore-Vorgangs.
+
+Ergebnis:
+
+```text
+Restore request "podinfo-restore-20261221" submitted successfully.
+
+Restore completed with status: Completed.
+```
+
+### 6.5 Restore-Ergebnis kontrollieren
+
+Zunächst den Status prüfen:
+
+```bash
+velero restore get
+```
+
+Details anzeigen:
+
+```bash
+velero restore describe podinfo-restore-20261221 --details
+```
+
+Restore-Logs untersuchen:
+
+```bash
+velero restore logs podinfo-restore-20261221
+```
+
+Gezielt nach Fehlern und Warnungen suchen:
+
+```bash
+velero restore logs podinfo-restore-20261221 \
+  | rg -i 'error|warning|failed'
+```
+
+Ergebnis des Tests:
+
+| Kennzahl | Ergebnis |
+|---|---:|
+| Restore-Status | Completed |
+| Ressourcen zur Wiederherstellung | 24 |
+| Wiederhergestellte Ressourcen | 24 |
+| Fehler | 0 |
+| Warnungen | 3 |
+
+Die drei Warnungen wurden durch bereits vorhandene, vom Kubernetes- bzw. Cilium-System verwaltete Ressourcen verursacht.
+
+### 6.6 Einordnung der Restore-Warnungen
+
+**Warnung 1: `kube-root-ca.crt`**
+
+```text
+could not restore, ConfigMap:kube-root-ca.crt already exists.
+Warning: the in-cluster version is different than the backed-up version
+```
+
+Die ConfigMap wird beim Anlegen eines Kubernetes-Namespace automatisch erzeugt.
+
+Velero hat die bereits vorhandene ConfigMap nicht überschrieben.
+
+Bewertung: Erwartbares Verhalten, kein Restore-Fehler.
+
+**Warnungen 2 und 3: CiliumEndpoint**
+
+```text
+could not restore, CiliumEndpoint:podinfo-5fc4966bcf-7rpfp already exists.
+Warning: the in-cluster version is different than the backed-up version
+```
+
+Dasselbe gilt für den zweiten Pod.
+
+Cilium erzeugt und verwaltet die CiliumEndpoint-Ressourcen selbst. Nach dem Start der Pods waren die entsprechenden Endpoints bereits vorhanden.
+
+Velero hat die vorhandenen Ressourcen übersprungen.
+
+Bewertung: Erwartbares Verhalten, kein Restore-Fehler.
+
+**Weitere Meldungen: `No annotations found`**
+
+Beispiel:
+
+```text
+No annotations found for podinfo/default,
+using restore spec setting: false
+```
+
+Diese Meldungen betreffen unter anderem ServiceAccounts, Pods und das ExternalSecret.
+
+Velero verwendet in diesen Fällen die entsprechende Einstellung aus der Restore-Konfiguration. Die Meldungen sind für sich genommen kein Hinweis auf einen fehlgeschlagenen Restore.
+
+Entscheidend ist die abschließende Restore-Bilanz und die anschließende Funktionsprüfung.
+
+### 6.7 Kubernetes-Ressourcen nach dem Restore prüfen
+
+Alle wesentlichen Ressourcen anzeigen:
+
+```bash
+kubectl get all -n podinfo
+```
+
+Zusätzliche Ressourcen prüfen:
+
+```bash
+kubectl get \
+  networkpolicy,certificate,certificaterequest,externalsecret,secret,ingress,pdb \
+  -n podinfo
+```
+
+Im Test wurden folgende Ergebnisse erreicht:
+
+**Deployment und Pods**
+
+```text
+NAME                      READY   UP-TO-DATE   AVAILABLE
+deployment.apps/podinfo   2/2     2            2
+```
+
+Beide Pods liefen mit `1/1 Running`.
+
+**NetworkPolicies**
+
+```text
+podinfo-egress
+podinfo-ingress
+```
+
+Beide NetworkPolicies waren vorhanden.
+
+**cert-manager**
+
+```text
+NAME                READY   SECRET
+podinfo.htdom.lan   True    podinfo-pki-secret
+```
+
+Auch der CertificateRequest war genehmigt und erfolgreich:
+
+```text
+APPROVED   READY
+True       True
+```
+
+Das TLS-Secret `podinfo-pki-secret` war vorhanden.
+
+**External Secrets Operator**
+
+```text
+NAME          STORE     STATUS         READY
+test-secret   openbao   SecretSynced   True
+```
+
+Das zugehörige Kubernetes-Secret `test-secret` war ebenfalls vorhanden.
+
+Damit wurde nachgewiesen, dass ESO das Secret nach dem Restore erneut erfolgreich aus OpenBao synchronisieren konnte.
+
+**Ingress**
+
+```text
+NAME               CLASS     HOSTS               ADDRESS
+podinfo.htdom.lan  traefik   podinfo.htdom.lan   192.168.178.230
+```
+
+Der Ingress war vorhanden und zeigte auf die erwartete Traefik-Adresse.
+
+**PodDisruptionBudget**
+
+```text
+NAME      MIN AVAILABLE   MAX UNAVAILABLE   ALLOWED DISRUPTIONS
+podinfo   N/A             1                 1
+```
+
+Auch das PDB wurde wiederhergestellt.
+
+### 6.8 Argo CD nach dem Restore prüfen
+
+Zum Abschluss die Argo-CD-Application kontrollieren:
+
+```bash
+argocd app get podinfo
+```
+
+Ergebnis:
+
+```text
+Sync Policy:        Manual
+Sync Status:        Synced to main (27abfc6)
+Health Status:      Healthy
+```
+
+Die Application blieb während des gesamten Tests erhalten.
+
+Argo CD erkannte nach dem Restore die wiederhergestellten Ressourcen und zeigte den erwarteten Sollzustand an. Ein automatischer Sync war nicht erforderlich.
+
+## 7. Gesamtergebnis des Restore-Tests
+
+<ins>Der Namespace-Restore wurde erfolgreich validiert.</ins>
+
+| Testschritt | Ergebnis |
+|---|---|
+| RustFS als Backup-Speicher | Erfolgreich |
+| TLS-Verbindung zu RustFS | Erfolgreich |
+| S3-Authentifizierung | Erfolgreich |
+| Einfacher Backup-Test | Erfolgreich |
+| Vollständiges Cluster-Backup | Erfolgreich |
+| 1039 von 1039 Ressourcen gesichert | Erfolgreich |
+| Namespace `podinfo` gelöscht | Erfolgreich |
+| Argo CD Auto-Sync deaktiviert | Erfolgreich |
+| Namespace-Restore | Erfolgreich |
+| 24 von 24 Ressourcen verarbeitet | Erfolgreich |
+| Deployment 2/2 Ready | Erfolgreich |
+| cert-manager | Erfolgreich |
+| External Secrets Operator / OpenBao | Erfolgreich |
+| Ingress und NetworkPolicies | Erfolgreich |
+| Argo CD Healthy und Synced | Erfolgreich |
+
+Die drei Restore-Warnungen betrafen ausschließlich bereits vorhandene Systemressourcen (`kube-root-ca.crt` und CiliumEndpoints). Es gab keine Restore-Fehler.
+
+## 8. Noch offene Punkte
+
+### 8.1 Persistent Volume Backups
+
+Das vollständige Cluster-Backup sichert derzeit Kubernetes-Ressourcen, aber keine tatsächlichen Volume-Daten.
+
+Für Stateful Workloads muss eine geeignete Strategie definiert werden.
+
+Zu prüfen sind insbesondere:
+
+- Velero File System Backup mit Node Agent und Kopia.
+- CSI-Snapshots, sofern Storage und CSI-Treiber dies unterstützen.
+- Separate Backups der jeweiligen Applikationsdaten.
+
+Ein späterer Restore-Test muss auch die tatsächlichen Daten auf dem wiederhergestellten Volume validieren.
+
+### 8.2 OpenBao
+
+OpenBao ist in der aktuellen Architektur wiederherstellbar, indem die Installation neu aufgebaut und die Secrets aus gopass erneut eingespielt werden.
+
+Der PVC-Inhalt wird durch das aktuelle Velero-Backup nicht gesichert.
+
+### 8.3 Netzwerk-Routen
+
+Die zusätzlichen Routen auf `mina` müssen dauerhaft und idempotent eingerichtet werden.
+
+### 8.4 RustFS Versionierung
+
+Die Aktivierung der S3-Bucket-Versionierung ist noch zu entscheiden.
+
+Bei aktivierter Versionierung werden Löschungen über Delete Marker abgebildet; ältere Objektversionen bleiben grundsätzlich erhalten. Ohne Versionierung werden Objekte durch `DeleteObject` gelöscht.
+
+## 9. Fazit
+
+Die Integration von Velero und RustFS funktioniert.
+
+Der vollständige Cluster-Backup-Test war erfolgreich. Zusätzlich wurde die Wiederherstellung eines gelöschten Namespaces praktisch durchgeführt und validiert.
+
+Besonders wichtig ist, dass nicht nur die Kubernetes-Ressourcen wiederhergestellt wurden, sondern auch die abhängigen Controller ihre Aufgaben wieder aufgenommen haben:
+
+- Cilium
+- cert-manager
+- External Secrets Operator
+- OpenBao
+- Traefik
+- Argo CD
+
+Damit ist der Backup- und Restore-Pfad für Kubernetes-Ressourcen nachgewiesen.
+
+Die nächste wesentliche Ausbaustufe ist die Sicherung und Wiederherstellung persistenter Volume-Daten.
